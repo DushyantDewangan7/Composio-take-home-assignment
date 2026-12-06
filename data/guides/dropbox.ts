@@ -220,7 +220,7 @@ const guide = {
         "Dropbox only sends users back to a redirect URI listed on the Settings tab, matched exactly. The app key is the client_id and the app secret is the client_secret.",
       substeps: [
         "On the Settings tab, under OAuth 2 > Redirect URIs, add your callback URL exactly as your code sends it, for example https://your-app.com/oauth/callback. It must be HTTPS; only localhost URIs may be plain http, and localhost must be listed too if you test with it.",
-        "Under OAuth 2 > Allow public clients: leave it on only if a browser, mobile or desktop app does the exchange with PKCE. A server that keeps the secret can turn it off. The change saves at once.",
+        "Under OAuth 2 > Allow public clients: this toggle also covers PKCE, and the code on this page sends PKCE (code_challenge and code_verifier). Either leave the toggle on and keep the PKCE lines, or turn it off and remove the PKCE lines from the code; a server that keeps the secret can do either. The change saves at once.",
         "Copy the App key. Click Reveal app secret and store the secret in your server's secret store, never in client code.",
         "If you connect through Composio instead of your own callback: open a Dropbox auth config with your own credentials, copy the redirect URI it shows, add exactly that value here, and set oauth_redirect_uri in the auth config to the same value. Composio's pages print both /api/v1/auth-apps/add and /api/v3/toolkits/auth/callback.",
       ],
@@ -694,7 +694,7 @@ const guide = {
     },
     {
       id: "c-dbx-pkce",
-      text: "Dropbox supports PKCE with S256 (recommended) or plain; the Allow public clients toggle controls PKCE and the implicit grant, and Dropbox says to turn it off if you use neither; the OAuth guide says to send code_verifier 'instead of the client_id'.",
+      text: "Dropbox supports PKCE with S256 (recommended) or plain; the Allow public clients toggle controls PKCE and the implicit grant, and Dropbox says to turn it off if you use neither; the OAuth guide says to send code_verifier 'instead of the client_id'. Flipping the toggle saves at once, with no confirmation prompt.",
       label: "official",
       sources: [
         {
@@ -711,6 +711,11 @@ const guide = {
         {
           url: DBX_OAUTH,
           quote: "pass the `code_verifier` with your generated value _instead of_ the `client_id`.",
+          fetchedAt: READ,
+        },
+        {
+          url: DBX_CONSOLE_DOC,
+          quote: "The change saves immediately and there is no confirmation prompt.",
           fetchedAt: READ,
         },
       ],
@@ -891,14 +896,14 @@ const guide = {
     // Estimates and gaps
     {
       id: "c-est-console",
-      text: "Creating the app, ticking scopes, adding a redirect URI, enabling additional users and one test connection take about 25–45 minutes in total.",
+      text: "Creating the app, ticking scopes, adding a redirect URI and enabling additional users each take a few minutes in the App Console, and one test connection takes a little longer; nothing waits on Dropbox.",
       label: "estimate",
       estimateReason:
         "Three short App Console forms (Create app, Permissions, Settings), one button, and one consent click plus two read-only calls; nothing waits on Dropbox. Not timed by hand.",
     },
     {
       id: "c-est-production-prep",
-      text: "Preparing the Branding tab, an app-specific privacy policy and the production request, then submitting it, takes about 1.5–3.5 hours.",
+      text: "Preparing the Branding tab, an app-specific privacy policy and the production request takes one to three hours; submitting it takes a further quarter to half an hour.",
       label: "estimate",
       estimateReason:
         "Two icons, a few Branding fields, a privacy-policy section and a written description of API use and access type; an agent can draft the text, but a person must review and publish it. Not timed by hand.",
@@ -1029,7 +1034,7 @@ const guide = {
       "Access tokens are short-lived: read expires_in from the token response (Dropbox's sample shows 14400 seconds) and refresh before it runs out.",
       "Refreshing returns a new access token but no new refresh token. Keep the original: it does not expire until the user or your app revokes it.",
       "The token endpoint accepts the app key and secret as form fields (as this code does) or HTTP Basic auth.",
-      "PKCE is for public clients: Dropbox's PKCE token request sends code_verifier with client_id and no secret. This code sends both the verifier and the secret; no page confirms that combination, so a server app can drop the PKCE lines.",
+      "PKCE is for public clients: Dropbox's PKCE token request sends code_verifier with client_id and no secret. This code sends both the verifier and the secret; no page confirms that combination. The Allow public clients toggle covers PKCE: keep it on while the code sends PKCE, or turn it off and drop the PKCE lines (a server app keeps the secret, so it can).",
       "The redirect_uri must exactly match one on the Settings tab, and must be HTTPS except for localhost.",
       "Use api.dropboxapi.com for the token endpoint: the reference's curl examples say api.dropbox.com, but its URL Structure says api.dropboxapi.com.",
       "Tokens are opaque and can be longer than 1 KB, so don't store them in a short database column.",

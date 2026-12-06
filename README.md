@@ -1,97 +1,104 @@
 # OAuth Launch Check
 
-A developer building an agent on Composio asks one question before choosing between Composio's managed OAuth app and their own: **can I launch this week, and if not, what do I start today?** This site answers it per app, per audience, per task, with the official page behind every claim.
+A developer building an AI agent wants their users to connect an app. Before launch they may need their own OAuth app with the provider, and that app may need review. This site answers the questions they actually have, per app, per audience and per task:
 
-- **Library:** six guides checked against the official docs (Meta Ads, Gmail, GitHub, Notion, Slack, HubSpot). They were picked to cover the main ways a launch gets held up: business verification and app review (Meta), scope tiers and a security assessment (Gmail), a rate cap and a marketplace gate (Slack), an install cap (HubSpot), and no gate at all (GitHub, Notion).
-- **Live agent:** type any other app or its website and an agent writes a guide in the same format, with every quote checked by code.
+- **Can I launch this week?** If not, what do I start today?
+- **How hard is it, how much of my time, how long is the wait, what can block me?**
+- **What can an agent do, and where do I take over?**
+- **What does the code look like?** The provider's own OAuth flow first, and the same connection through Composio's managed or bring-your-own app.
 
 Live site: `[fill in after deploy]` · Two-minute walkthrough: `[fill in]`
 
-## Try it in two minutes
+## What is in it
 
-1. Open the site and type **Meta Ads**, pick **My customers**, and type a task such as "read my clients' ad spend". You land on the client path: business verification with no official timeline, then App Review.
-2. Switch the path to **Report on ad accounts I own**. Difficulty drops from Very hard to Medium, and the reason changes from business verification to the Limited tier's rate cap. Nothing at the top is hand-written: it is computed from the steps below it.
-3. Scroll to **What the official docs say**: every fact is grouped under the page it came from, with the exact words and a link that opens the original at the quoted passage.
-4. Go back and type an app outside the library (for example **Miro** or **Zoom**) to watch the agent work step by step.
+**A library of 11 hand-checked guides**, chosen because each fails in a different way:
 
-## How it works
+| App | Why it is in the library |
+|---|---|
+| GitHub, Notion | No review at all: the easy baseline, plus GitHub's new expiring tokens and Notion's moved developer portal |
+| Gmail | Difficulty follows the scope: sensitive scopes need review, restricted ones a yearly security assessment |
+| Meta Ads | Business verification with no published timeline, App Review, rate tiers, Facebook Login for Business |
+| Slack | A rate cap for unlisted apps, then a marketplace gate before review |
+| HubSpot | An install cap before listing, then marketplace review |
+| Outlook (Microsoft Graph) | Multitenant apps, admin consent and publisher verification |
+| Salesforce | Connected apps vs external client apps, AppExchange security review |
+| Zoom | Marketplace publishing review, beta links for pilots |
+| Dropbox | Development status capped at a number of users, then production approval |
+| X (Twitter) | No Composio managed app (your own app from day one) and paid API access |
 
-**Headline from code, not from a model.** Each guide is a list of steps; each step says who does it (you, an agent, an agent drafts and you submit, or the provider) and what can hold you up (none, install cap, rate cap, review, terms, marketplace gate, security assessment, business verification). `lib/headline.ts` turns the steps of the chosen path into the four tiles (difficulty, your work, approval wait, blockers) and the launch answer. A guide cannot say "no approval" at the top and "ten weeks of review" further down, and unit tests hold that.
-
-**Evidence labels.** Every claim is Tested, Official (quoted, quote matched by code), Checked (read from an API), Docs disagree (two quotes), Estimate (with a reason) or Could not verify. A tile shows the weakest label among the claims it was computed from.
-
-**The live agent** runs eight steps, each its own HTTP request, with progress saved in Redis:
+**A live agent** that writes a guide for any other app in eight steps. Each step is its own HTTP request, with progress saved in Redis, so a slow model call cannot take the run down:
 
 | Step | What it does | Model? |
 |---|---|---|
-| resolve | Match the input against Composio's public toolkit table (auth schemes, managed app) | no |
-| composio | Read the toolkit's docs page (redirect URI, setup FAQ) and, with a key, Composio's toolkit API | no |
-| search | Three Tavily searches, plus one for YouTube walkthroughs | no |
-| pick | Choose the official docs domain: the site you typed, a link on Composio's page, or a result whose domain carries the app's name. Never guessed | no |
-| read | Read up to six official pages with Jina Reader, keep the OAuth-related passages; confirm videos with YouTube oEmbed | no |
-| write | One Gemini call returns structured JSON: two paths (team, customers), steps, scopes, claims with verbatim quotes | **yes** |
-| check | Find every quote on the page it cites; a miss becomes Could not verify, and a wait backed by a missed quote becomes unknown | no |
-| compose | Validate, apply actor overrides (login, payment, submit are always yours), compute the headline, save | no |
+| resolve | Match the input against Composio's public toolkit list (auth schemes, managed app) | no |
+| composio | Read the toolkit's docs page and, with a key, Composio's toolkit API | no |
+| search | Tavily searches for the provider's docs and YouTube walkthroughs | no |
+| pick | Choose the official domain: the site you typed, a link on Composio's page, or a result whose domain carries the app's name. Never guessed | no |
+| read | Read up to six official pages (navigation stripped, OAuth passages kept); confirm videos with YouTube oEmbed | no |
+| write | One Gemini call returns steps, scopes, claims with verbatim quotes, and the provider's OAuth endpoints | yes |
+| check | Find every quote on the page it cites; keep an endpoint only if code finds the URL on an official page | no |
+| compose | Validate, override actors (login, payment, submit are always yours), compute the headline, save | no |
 
-A slow or rate-limited model call costs one request, not the run: on a 429, a 503 or a timeout the step records why, waits, and moves down the model chain. After three failed attempts you still get a partial guide built without AI from Composio's facts and the official pages found. Every error message names the step, the real cause and what to do next.
+## How the answers are kept honest
 
-## Key decisions
+- **The headline is computed, not written.** Each guide is a list of steps with an actor and a gate (install cap, rate cap, review, terms, marketplace, security assessment, business verification). `lib/headline.ts` turns the steps of the chosen path into the difficulty, your work, the approval wait, the blockers and the launch answer. A guide cannot say "no approval" at the top and "ten weeks of review" below.
+- **Every claim has a label:** Tested, Official (verbatim quote, matched by code), Checked (read from an API), Docs disagree (two quotes), Estimate (with a reason), Could not verify. A tile shows the weakest label behind it.
+- **Library quotes are re-fetched and matched by a script** (`npm run verify:library`, results in `evidence/library-quote-check.csv`).
+- **The agent's quotes are matched against the exact text it read.** A quote that is not there becomes "Could not verify", and a wait backed by such a quote becomes unknown.
+- **Independent review.** A 135-agent review of the code and the guides confirmed 94 problems, which were fixed and re-checked. They included a server-side request forgery hole, a job-state race, cache poisoning through a typed domain, and wording that overstated the sources.
 
-- **Six apps, chosen by failure mode, not by popularity.** Breadth is the live agent's job; the library is the reference it is audited against (the HubSpot library guide was written by hand so the agent's HubSpot output can be scored claim by claim).
-- **Difficulty depends on who connects and what the agent does.** Gmail is Easy for an internal app, Medium in Testing mode, Hard with `gmail.send` and Very hard with `gmail.readonly`. One rating per app would be wrong for most readers.
-- **Only one model call per guide.** Search, domain choice, reading and checking are code, so the model cannot pick an unofficial source or pass off an unquoted claim.
-- **Honest about Composio's own docs.** Composio's pages print two different redirect URIs (`/api/v1/auth-apps/add` and `/api/v3/toolkits/auth/callback`); every guide tells the reader to copy the one their own auth config shows.
+## What was tested and what is cited
 
-## What was tested by hand and what is cited
-
-| App | Set up by hand | From the docs |
-|---|---|---|
-| Meta Ads | `[fill in: your Advanced Access history, and the Development-mode test app connected through Composio]` | Business verification, review times, rate tiers, token lifetimes |
-| Gmail | `[fill in]` | Verification times, the security assessment, the 100-user cap |
-| GitHub | `[fill in]` | GitHub Apps, Marketplace |
-| Notion | `[fill in]` | Marketplace listing |
-| Slack | Not tested | Everything |
-| HubSpot | Not tested | Everything |
-
-Guides start as "Checked against the official docs". A guide becomes "Set up by hand" only with dated evidence in `evidence/`.
+| | Done |
+|---|---|
+| Library guides | Built from official pages; every official quote machine-matched. Not set up by hand yet: `[fill in your hands-on results, e.g. the Meta Ads Advanced Access history]` |
+| Code examples | Composio calls checked against Composio's docs and type-checked against `@composio/core` 0.33.0 and `composio` 0.35.1. Provider OAuth code generated from each guide's quoted endpoints. Not run against live accounts. |
+| Live agent | Run end to end with real keys (for example Miro: 5 steps, 12 claims, 10 quotes matched, about 3 minutes). Library: 565 official quotes re-fetched and matched. It survived a 503 and a timeout from Gemini by moving down the model chain. |
 
 ## Run it locally
 
-Requires Node 20.9 or newer.
+Requires Node 20.9 or newer (the Composio TypeScript SDK in the examples needs 22.22.3 or newer, the site itself does not).
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in the keys you have
+cp .env.example .env.local   # fill in what you have
 npm run dev                  # http://localhost:3000
 ```
 
-The library works with no keys. Live generation needs at least `GEMINI_API_KEY` and `TAVILY_API_KEY`; on Vercel it also needs Upstash Redis, because each step runs in its own request.
+The library works with no keys. Live generation needs `GEMINI_API_KEY` and `TAVILY_API_KEY`; on Vercel it also needs a Redis store because each step runs in its own request.
 
-| Variable | Needed for | Where to get it |
-|---|---|---|
-| `GEMINI_API_KEY` | Writing live guides | Google AI Studio (free tier) |
-| `TAVILY_API_KEY` | Finding the provider's docs and videos | tavily.com (1,000 free credits a month) |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL`, `KV_REST_API_TOKEN`) | Saving runs and generated guides on Vercel | Upstash, or the Vercel Marketplace integration |
-| `JINA_API_KEY` | Reading pages beyond ~20 a minute | jina.ai/reader (free) |
-| `COMPOSIO_API_KEY` | Composio's toolkit API (managed schemes, auth-config fields) | Composio dashboard |
-| `GEMINI_MODELS`, `GEN_DAILY_BUDGET`, `GEN_IP_LIMIT` | Tuning: model fallback order, model calls per Pacific day, live runs per network per 10 minutes | Optional |
+| Variable | Needed for |
+|---|---|
+| `GEMINI_API_KEY` | Writing live guides (Google AI Studio, free tier) |
+| `TAVILY_API_KEY` | Finding the provider's docs and videos |
+| `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` + `KV_REST_API_TOKEN`, or `REDIS_URL` | Saving runs and generated guides on Vercel (Upstash, Vercel's Redis integration, or any Redis server) |
+| `JINA_API_KEY` | Reading pages beyond about 20 a minute |
+| `COMPOSIO_API_KEY` | Composio's toolkit API (managed schemes, auth-config fields) |
+| `GEMINI_MODELS`, `GEN_DAILY_BUDGET`, `GEN_IP_LIMIT` | Model fallback order, model calls per Pacific day, live runs per network per 10 minutes |
 
 Checks:
 
 ```bash
-npm test                         # headline rules, quote matcher, agent steps, every library guide
+npm test                          # headline rules, quote matcher, agent steps, code generators, every library guide
 npm run typecheck
-npm run check:guide -- gmail     # what a library guide computes to, path by path
-npm run verify:library           # re-fetch every official quote and match it (writes evidence/library-quote-check.csv)
-npm run agent -- "Miro"          # run the live agent from the terminal
+npm run check:guide -- outlook    # what a library guide computes to, path by path
+npm run verify:library            # re-fetch every official quote and match it
+npm run agent -- "Miro"           # run the live agent from the terminal
 ```
+
+## Key decisions
+
+- **Few apps, chosen by failure mode.** Breadth is the agent's job; the library is the reference it can be audited against.
+- **Difficulty depends on who connects and what the agent does.** Gmail is Easy for an internal app and Very hard for reading customers' mail. One rating per app would be wrong for most readers.
+- **Provider first.** The guide and the code stand on the provider's own OAuth app; a managed app (Composio's) is presented as the way to launch while yours is in review, with what switching costs.
+- **One model call per guide.** Search, domain choice, reading and checking are code, so the model cannot pick an unofficial source, invent an endpoint or pass off an unquoted claim.
 
 ## Limitations
 
-- The live agent reads at most six pages; providers that spread OAuth rules over many pages get thinner guides, and the banner says how many quotes matched.
-- Gemini's free tier is shared by every visitor: when the daily budget is used up, live runs stop and the library still works.
-- Review times are what the providers publish, not measurements, except where a guide shows dated hands-on evidence.
-- Whether Composio's managed app covers a path's scopes is rarely documented, so most paths say "Maybe, on Composio's managed app: test it" instead of guessing.
-- No accounts, no saved history per user.
+- Library guides have not been set up by hand yet; review times are what providers publish, not measurements.
+- The live agent reads at most six pages; providers that spread OAuth rules widely get thinner guides, and the banner says how many quotes matched.
+- Gemini's free tier is shared by every visitor; when the daily budget is used, live runs stop and the library still works.
+- Whether Composio's managed app covers a path's scopes is rarely documented, so most paths say "Maybe, on Composio's managed app: test it".
+- Guides written for a specific task are kept at their own link and not offered to other visitors.
 
 Time spent: `[fill in]`

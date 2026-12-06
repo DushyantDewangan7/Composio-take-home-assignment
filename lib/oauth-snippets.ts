@@ -31,6 +31,8 @@ export function buildOAuthSnippets({
   const pkce = oauth.pkce === "required" || oauth.pkce === "supported";
   const basic = oauth.clientAuth === "basic";
   const extras = Object.entries(oauth.extraAuthorizeParams);
+  const hdrs = Object.entries(oauth.headers ?? {});
+  const okField = oauth.okField;
 
   // ---------- 1. authorize ----------
   const tsAuthParams = [
@@ -116,7 +118,7 @@ echo "${oauth.authorizeUrl}?${curlAuthParams}"`,
   // ---------- 2. exchange ----------
   const bodyFields = (grant: "code" | "refresh") =>
     grant === "code"
-      ? [`grant_type: "authorization_code"`, `code`, `redirect_uri: ${q(CALLBACK)}`, ...(pkce ? [`code_verifier: verifier`] : [])]
+      ? [...(oauth.tokenRequest === "query" ? [] : [`grant_type: "authorization_code"`]), `code`, `redirect_uri: ${q(CALLBACK)}`, ...(pkce ? [`code_verifier: verifier`] : [])]
       : [`grant_type: "refresh_token"`, `refresh_token: tokens.refresh_token`];
   const tsClient = basic ? [] : [`client_id: process.env.${ENV}_CLIENT_ID!`, `client_secret: process.env.${ENV}_CLIENT_SECRET!`];
   const tsRequest = (grant: "code" | "refresh") => {
@@ -125,6 +127,7 @@ echo "${oauth.authorizeUrl}?${curlAuthParams}"`,
       `Accept: "application/json"`,
       ...(oauth.tokenRequest === "json" ? [`"Content-Type": "application/json"`] : oauth.tokenRequest === "form" ? [`"Content-Type": "application/x-www-form-urlencoded"`] : []),
       ...(basic ? [`Authorization: "Basic " + Buffer.from(\`\${process.env.${ENV}_CLIENT_ID}:\${process.env.${ENV}_CLIENT_SECRET}\`).toString("base64")`] : []),
+      ...hdrs.map(([k, v]) => `${q(k)}: ${q(v)}`),
     ];
     if (oauth.tokenRequest === "query")
       return `const tokenUrl = new URL(${q(oauth.tokenUrl)});
@@ -147,7 +150,7 @@ const res = await fetch(tokenUrl, { headers: { ${headers.join(", ")} } });`;
 
   const pyFields = (grant: "code" | "refresh") => [
     ...(grant === "code"
-      ? [`"grant_type": "authorization_code"`, `"code": code`, `"redirect_uri": ${q(CALLBACK)}`, ...(pkce ? [`"code_verifier": verifier`] : [])]
+      ? [...(oauth.tokenRequest === "query" ? [] : [`"grant_type": "authorization_code"`]), `"code": code`, `"redirect_uri": ${q(CALLBACK)}`, ...(pkce ? [`"code_verifier": verifier`] : [])]
       : [`"grant_type": "refresh_token"`, `"refresh_token": tokens["refresh_token"]`]),
     ...(basic ? [] : [`"client_id": os.environ["${ENV}_CLIENT_ID"]`, `"client_secret": os.environ["${ENV}_CLIENT_SECRET"]`]),
   ];
@@ -159,7 +162,7 @@ const res = await fetch(tokenUrl, { headers: { ${headers.join(", ")} } });`;
     ${arg}={
         ${pyFields(grant).join(",\n        ")},
     },
-    headers={"Accept": "application/json"},${basic ? `\n    auth=(os.environ["${ENV}_CLIENT_ID"], os.environ["${ENV}_CLIENT_SECRET"]),` : ""}
+    headers={"Accept": "application/json"${hdrs.map(([k, v]) => `, ${q(k)}: ${q(v)}`).join("")}},${basic ? `\n    auth=(os.environ["${ENV}_CLIENT_ID"], os.environ["${ENV}_CLIENT_SECRET"]),` : ""}
     timeout=10,
 )
 res.raise_for_status()`;
@@ -168,7 +171,7 @@ res.raise_for_status()`;
   const curlRequest = (grant: "code" | "refresh") => {
     const fields =
       grant === "code"
-        ? [`grant_type=authorization_code`, `code=$CODE`, `redirect_uri=${CALLBACK}`, ...(pkce ? [`code_verifier=$VERIFIER`] : [])]
+        ? [...(oauth.tokenRequest === "query" ? [] : [`grant_type=authorization_code`]), `code=$CODE`, `redirect_uri=${CALLBACK}`, ...(pkce ? [`code_verifier=$VERIFIER`] : [])]
         : [`grant_type=refresh_token`, `refresh_token=$REFRESH_TOKEN`];
     const client = basic ? [] : [`client_id=$${ENV}_CLIENT_ID`, `client_secret=$${ENV}_CLIENT_SECRET`];
     const all = [...fields, ...client];
@@ -178,12 +181,12 @@ res.raise_for_status()`;
         return `"${k}": "${v.join("=").replace(/^\$(\w+)$/, `'"$$$1"'`)}"`;
       }).join(", ")}}`;
       return `curl -s --fail-with-body -X POST ${q(oauth.tokenUrl)} \\
-  -H "Accept: application/json" -H "Content-Type: application/json" \\${basic ? `\n  -u "$${ENV}_CLIENT_ID:$${ENV}_CLIENT_SECRET" \\` : ""}
+  -H "Accept: application/json" -H "Content-Type: application/json" \\${hdrs.map(([k, v]) => `\n  -H "${k}: ${v}" \\`).join("")}${basic ? `\n  -u "$${ENV}_CLIENT_ID:$${ENV}_CLIENT_SECRET" \\` : ""}
   -d '${json}'`;
     }
-    const flag = oauth.tokenRequest === "query" ? "--get --data-urlencode" : "--data-urlencode";
-    return `curl -s --fail-with-body ${oauth.tokenRequest === "query" ? "" : "-X POST "}${q(oauth.tokenUrl)} \\
-  -H "Accept: application/json" \\${basic ? `\n  -u "$${ENV}_CLIENT_ID:$${ENV}_CLIENT_SECRET" \\` : ""}
+    const flag = "--data-urlencode";
+    return `curl -s --fail-with-body ${oauth.tokenRequest === "query" ? "--get " : "-X POST "}${q(oauth.tokenUrl)} \\
+  -H "Accept: application/json" \\${hdrs.map(([k, v]) => `\n  -H "${k}: ${v}" \\`).join("")}${basic ? `\n  -u "$${ENV}_CLIENT_ID:$${ENV}_CLIENT_SECRET" \\` : ""}
 ${all.map((f) => `  ${flag} "${f}"`).join(" \\\n")}`;
   };
 
@@ -204,7 +207,7 @@ ${all.map((f) => `  ${flag} "${f}"`).join(" \\\n")}`;
         code: `// In your callback route: code and state come from the query string.
 ${tsRequest("code")}
 if (!res.ok) throw new Error(\`Token exchange failed: \${res.status} \${await res.text()}\`);
-const tokens = await res.json(); // access_token${oauth.refresh !== "no" ? ", refresh_token" : ""}, expires_in…
+const tokens = await res.json();${okField ? `\nif (tokens.${okField} !== true) throw new Error(\`Token exchange failed: \${JSON.stringify(tokens)}\`); // HTTP 200 can still be an error` : ""} // access_token${oauth.refresh !== "no" ? ", refresh_token" : ""}, expires_in…
 // Store the tokens encrypted, against your own user ID.`,
       },
       {
@@ -215,7 +218,7 @@ const tokens = await res.json(); // access_token${oauth.refresh !== "no" ? ", re
 import requests
 
 ${pyRequest("code")}
-tokens = res.json()  # access_token${oauth.refresh !== "no" ? ", refresh_token" : ""}, expires_in…
+tokens = res.json()${okField ? `\nif tokens.get(${q(okField)}) is not True:  # HTTP 200 can still be an error\n    raise RuntimeError(f"Token exchange failed: {tokens}")` : ""}  # access_token${oauth.refresh !== "no" ? ", refresh_token" : ""}, expires_in…
 # Store the tokens encrypted, against your own user ID.`,
       },
       {
@@ -223,7 +226,7 @@ tokens = res.json()  # access_token${oauth.refresh !== "no" ? ", refresh_token" 
         label: "cURL",
         lang: "bash",
         code: `CODE="..."   # from the callback's ?code= parameter
-${curlRequest("code")}`,
+${curlRequest("code")}${okField ? ` | jq -e '.${okField} == true'   # HTTP 200 can still be an error` : ""}`,
       },
     ],
   };
@@ -266,7 +269,7 @@ const refreshed = await res.json(); // keep a new refresh_token if one is return
           label: "TypeScript",
           lang: "typescript",
           code: `const me = await fetch(${q(fc.url)}, {${fc.method === "POST" ? `\n  method: "POST",` : ""}
-  headers: { Authorization: \`Bearer \${tokens.access_token}\` },
+  headers: { Authorization: \`Bearer \${tokens.access_token}\`${hdrs.map(([k, v]) => `, ${q(k)}: ${q(v)}`).join("")} },
 });
 console.log(await me.json());`,
         },
@@ -276,7 +279,7 @@ console.log(await me.json());`,
           lang: "python",
           code: `me = requests.${fc.method.toLowerCase()}(
     ${q(fc.url)},
-    headers={"Authorization": f"Bearer {tokens['access_token']}"},
+    headers={"Authorization": f"Bearer {tokens['access_token']}"${hdrs.map(([k, v]) => `, ${q(k)}: ${q(v)}`).join("")}},
     timeout=10,
 )
 print(me.json())`,
@@ -286,7 +289,7 @@ print(me.json())`,
           label: "cURL",
           lang: "bash",
           code: `curl -s --fail-with-body${fc.method === "POST" ? " -X POST" : ""} ${q(fc.url)} \\
-  -H "Authorization: Bearer $ACCESS_TOKEN"`,
+  -H "Authorization: Bearer $ACCESS_TOKEN"${hdrs.map(([k, v]) => ` \\\n  -H "${k}: ${v}"`).join("")}`,
         },
       ],
     });

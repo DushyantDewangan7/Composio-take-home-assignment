@@ -18,6 +18,12 @@ const EXPECTED: Record<string, Record<string, string>> = {
   },
   // first-customers: up to 25 installs before listing; the AUP terms agreement is the highest gate.
   hubspot: { team: "Easy", "first-customers": "Hard", customers: "Very hard" },
+  outlook: { "own-org": "Easy", "customer-tenants": "Very hard", "personal-accounts": "Easy" },
+  salesforce: { "own-org": "Easy", "customer-orgs": "Medium", appexchange: "Very hard" },
+  zoom: { "own-meetings": "Easy", "company-recordings": "Easy", "customers-meetings": "Very hard", "beta-pilot": "Hard" },
+  dropbox: { "own-account": "Easy", "customers-beta": "Medium", "customers-production": "Very hard" },
+  // Every X path starts with signing up for paid API access, a terms agreement.
+  twitter: { "post-own-account": "Hard", "post-for-customers": "Hard", "monitor-mentions": "Hard" },
 };
 
 const isStub = (oneLiner: string) => oneLiner === "Guide in progress.";

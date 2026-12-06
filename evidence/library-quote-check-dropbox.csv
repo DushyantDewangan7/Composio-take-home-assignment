@@ -37,6 +37,7 @@ dropbox,c-dbx-app-secret,https://docs.dropboxapi.com/dropbox-api/docs/get-starte
 dropbox,c-dbx-pkce,https://docs.dropboxapi.com/dropbox-api/docs/oauth,yes,2026-12-06
 dropbox,c-dbx-pkce,https://docs.dropboxapi.com/dropbox-api/docs/oauth,yes,2026-12-06
 dropbox,c-dbx-pkce,https://docs.dropboxapi.com/dropbox-api/docs/oauth,yes,2026-12-06
+dropbox,c-dbx-pkce,https://docs.dropboxapi.com/dropbox-api/docs/get-started/tutorial/app-console,yes,2026-12-06
 dropbox,c-dbx-generated-token,https://docs.dropboxapi.com/dropbox-api/docs/oauth,yes,2026-12-06
 dropbox,c-dbx-generated-token,https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/users/get-current-account,yes,2026-12-06
 dropbox,c-dbx-endpoints,https://docs.dropboxapi.com/dropbox-api/docs/get-started/authorization,yes,2026-12-06

@@ -32,6 +32,7 @@ describe("raw OAuth snippets", () => {
       extraAuthorizeParams: {},
       clientAuth: "body",
       tokenRequest: "form",
+      headers: {},
       refresh: "yes",
       pkce: "unknown",
       firstCall: { method: "GET", url: "https://api.miro.com/v1/users/me", what: "the user" },
@@ -61,6 +62,7 @@ describe("raw OAuth snippets", () => {
         extraAuthorizeParams: { owner: "user" },
         clientAuth: "basic",
         tokenRequest: "json",
+        headers: { "Notion-Version": "2026-12-01" },
         refresh: "no",
         pkce: "unknown",
         notes: [],
@@ -71,6 +73,8 @@ describe("raw OAuth snippets", () => {
     expect(ex.variants[0].code).toContain("JSON.stringify");
     expect(ex.variants[1].code).toContain("json={");
     expect(ex.variants[2].code).toContain('-u "$NOTION_CLIENT_ID:$NOTION_CLIENT_SECRET"');
+    expect(ex.variants[0].code).toContain('"Notion-Version": "2026-12-01"');
+    expect(ex.variants[2].code).toContain('-H "Notion-Version: 2026-12-01"');
   });
 });
 

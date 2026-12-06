@@ -1230,9 +1230,8 @@ const guide = {
   oauth: {
     authorizeUrl: "https://api.notion.com/v1/oauth/authorize",
     tokenUrl: "https://api.notion.com/v1/oauth/token",
-    scopeParam: "scope",
-    scopeSeparator: "space",
     extraAuthorizeParams: { owner: "user" },
+    headers: { "Notion-Version": "2026-12-01" },
     clientAuth: "basic",
     tokenRequest: "json",
     refresh: "yes",
@@ -1244,9 +1243,9 @@ const guide = {
     },
     notes: [
       "Notion has no OAuth scopes: what the token can do is set by the capabilities on the connection's Configuration tab, and which pages it sees is chosen by the user in the page picker. Send no scope parameter.",
-      "Add the header Notion-Version: 2026-12-01 to every API call, including the users/me call above; Notion requires it on all REST requests, and its token-endpoint examples send it too.",
+      "Add the header Notion-Version: 2026-12-01 to every request, next to Authorization: the users/me call and the token and refresh requests too. Notion requires it on all REST requests, and its token-endpoint examples send it. Check the code below for it before you run it.",
       "Every refresh returns a new refresh token as well as a new access token. Save both each time, or the next refresh uses a stale token.",
-      "Notion's docs give no access-token lifetime and the token response documents no expires_in, so refresh when a call returns 401 rather than on a timer.",
+      "Notion's docs give no access-token lifetime, and the token response documents no expires_in. Our advice, not Notion's: refresh when a call returns 401 rather than on a timer.",
       "Store bot_id and workspace_id from the token response with the tokens; a user who reconnects can get a new token pair.",
       "Internal connections skip this flow entirely: use the connection's API token as the Bearer token.",
     ],

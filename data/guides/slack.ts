@@ -17,6 +17,9 @@ const SLACK_GUIDELINES = "https://docs.slack.dev/slack-marketplace/slack-marketp
 const SLACK_DISTRIBUTION = "https://docs.slack.dev/app-management/distribution";
 const SLACK_OAUTH = "https://docs.slack.dev/authentication/installing-with-oauth";
 const SLACK_OAUTH_ACCESS = "https://docs.slack.dev/reference/methods/oauth.v2.access";
+const SLACK_OAUTH_USER_ACCESS = "https://docs.slack.dev/reference/methods/oauth.v2.user.access";
+const SLACK_MCP = "https://docs.slack.dev/ai/slack-mcp-server";
+const SLACK_MCP_AS_META = "https://mcp.slack.com/.well-known/oauth-authorization-server";
 const SLACK_TOKEN_ROTATION = "https://docs.slack.dev/authentication/using-token-rotation";
 const SLACK_PKCE = "https://docs.slack.dev/authentication/using-pkce";
 const SLACK_AUTH_TEST = "https://docs.slack.dev/reference/methods/auth.test";
@@ -1306,34 +1309,57 @@ const guide = {
     {
       id: "c-oauth-endpoints",
       text:
-        "Slack's OAuth v2 flow sends the user to https://slack.com/oauth/v2/authorize with a comma-separated scope list (user-token scopes go in user_scope, bot scopes in scope), and the code is exchanged with a form-encoded POST to https://slack.com/api/oauth.v2.access.",
+        "For user tokens only, Slack documents a user-token flow: send the user to https://slack.com/oauth/v2_user/authorize with the scopes in scope as a comma-separated list, then exchange the code with a form-encoded POST to https://slack.com/api/oauth.v2.user.access, which Slack calls compliant with the OAuth 2.0 RFC; Slack's authorization-server metadata for these endpoints lists response type code.",
       label: "official",
       sources: [
-        { url: SLACK_OAUTH, quote: "To request scopes, redirect Slack users to `https://slack.com/oauth/v2/authorize`.", fetchedAt: F },
-        { url: SLACK_OAUTH, quote: "and a comma-separated list of scopes, such as: `scope=incoming-webhook,commands`.", fetchedAt: F },
         {
           url: SLACK_OAUTH,
           quote:
-            "If you have specific need for a user token (for example, so that you can act on behalf of a user), provide a `user_scope` parameter with requested user scopes instead of, or in addition to, the `scope` parameter.",
-          fetchedAt: F,
-        },
-        { url: SLACK_OAUTH_ACCESS, quote: "POST https://slack.com/api/oauth.v2.access ... Content types ... application/x-www-form-urlencoded", fetchedAt: F },
-      ],
-    },
-    {
-      id: "c-oauth-client-auth",
-      text:
-        "Slack strongly recommends sending the client ID and secret to oauth.v2.access with HTTP Basic auth, though its own install guide also shows them as form fields.",
-      label: "official",
-      sources: [
-        {
-          url: SLACK_OAUTH_ACCESS,
-          quote: "We strongly recommend supplying the Client ID and Client Secret using the HTTP Basic authentication scheme",
+            "To initiate a user-specific flow, redirect users to the `v2_user` authorization endpoint: `https://slack.com/oauth/v2_user/authorize?client_id=YOUR_CLIENT_ID&scope=chat:write,channels:history`",
           fetchedAt: F,
         },
         {
           url: SLACK_OAUTH,
-          quote: "curl -F code=1234 -F client_id=3336676.569200954261 -F client_secret=ABCDEFGH https://slack.com/api/oauth.v2.access",
+          quote:
+            "Once you have the temporary authorization code, you must exchange it using the [`oauth.v2.user.access`](https://docs.slack.dev/reference/methods/oauth.v2.user.access) API method. This method is compliant to the OAuth 2.0 RFC.",
+          fetchedAt: F,
+        },
+        { url: SLACK_MCP, quote: "Authorization endpoint for Slack user tokens: `https://slack.com/oauth/v2_user/authorize`", fetchedAt: F },
+        { url: SLACK_MCP, quote: "Token endpoint for Slack user tokens: `https://slack.com/api/oauth.v2.user.access`", fetchedAt: F },
+        {
+          url: SLACK_OAUTH_USER_ACCESS,
+          quote:
+            "The method was called via a `POST` request with `Content-Type``application/x-www-form-urlencoded` or `multipart/form-data`, but the form data was either missing or syntactically invalid.",
+          fetchedAt: F,
+        },
+        { url: SLACK_MCP_AS_META, quote: "\"response_types_supported\":[\"code\"]", fetchedAt: F },
+      ],
+    },
+    {
+      id: "c-oauth-flow-choice",
+      text:
+        "Slack's install guide says to use oauth.v2.user.access when you only need user tokens, but in the same section says to use oauth.v2.access unless your client cannot pass both scope sets in one request (it writes the user parameter as scope_user; the authorize parameter is user_scope); the oauth.v2.user.access error list also still says a flow must start at /oauth/v2/authorize.",
+      label: "docs-disagree",
+      sources: [
+        {
+          url: SLACK_OAUTH,
+          quote: "The `oauth.v2.user.access` endpoint should be used in scenarios where: ... You only need user tokens, not bot tokens",
+          fetchedAt: F,
+        },
+        {
+          url: SLACK_OAUTH,
+          quote: "Use the `oauth.v2.access` API method unless your client cannot support passing `scope` and `scope_user` in the same request.",
+          fetchedAt: F,
+        },
+        {
+          url: SLACK_OAUTH_USER_ACCESS,
+          quote: "This method is used to initiate the OAuth flow using just user scopes (no bot scopes).",
+          fetchedAt: F,
+        },
+        {
+          url: SLACK_OAUTH_USER_ACCESS,
+          quote:
+            "The OAuth flow was initiated on an incorrect version of the authorization url. The flow must be initiated via /oauth/v2/authorize",
           fetchedAt: F,
         },
       ],
@@ -1341,28 +1367,58 @@ const guide = {
     {
       id: "c-oauth-response",
       text:
-        "oauth.v2.access returns user-token scopes as a user access token under authed_user (the top-level access_token is the bot token), and Slack reports errors as \"ok\": false, so callers must check the ok field.",
+        "oauth.v2.user.access generates a user token by default following the standard OAuth spec, while the standard flow's oauth.v2.access puts user tokens under authed_user; both report errors as \"ok\": false, so callers must always check the ok field.",
       label: "official",
       sources: [
+        {
+          url: SLACK_OAUTH,
+          quote:
+            "API method generates a user token by default following the standard OAuth spec and works out-of-the-box with [MCP](https://docs.slack.dev/ai/slack-mcp-server) authorization flows.",
+          fetchedAt: F,
+        },
         {
           url: SLACK_OAUTH,
           quote: "If you requested scopes for a user token, you'll find them with a user access token under the `authed_user` property.",
           fetchedAt: F,
         },
-        { url: SLACK_OAUTH_ACCESS, quote: "Callers should always check the value of the `ok` parameter in the response.", fetchedAt: F },
+        { url: SLACK_OAUTH_USER_ACCESS, quote: "Callers should always check the value of the `ok` parameter in the response.", fetchedAt: F },
+      ],
+    },
+    {
+      id: "c-oauth-client-auth",
+      text:
+        "Slack's authorization-server metadata for the user-token endpoints lists client_secret_post (client ID and secret as form fields) as the token endpoint's auth method, and its install guide sends them as form fields too; the oauth.v2.access page instead strongly recommends HTTP Basic.",
+      label: "official",
+      sources: [
+        { url: SLACK_MCP_AS_META, quote: "\"token_endpoint_auth_methods_supported\":[\"client_secret_post\"]", fetchedAt: F },
+        { url: SLACK_MCP, quote: "You'll need to use your app's `client_id` and `client_secret` for Slack OAuth.", fetchedAt: F },
+        {
+          url: SLACK_OAUTH,
+          quote: "curl -F code=1234 -F client_id=3336676.569200954261 -F client_secret=ABCDEFGH https://slack.com/api/oauth.v2.access",
+          fetchedAt: F,
+        },
+        {
+          url: SLACK_OAUTH_ACCESS,
+          quote: "We strongly recommend supplying the Client ID and Client Secret using the HTTP Basic authentication scheme",
+          fetchedAt: F,
+        },
       ],
     },
     {
       id: "c-oauth-code-exchange",
       text:
-        "The authorization code expires after ten minutes, and if you sent redirect_uri to the authorize URL you must send the same value to oauth.v2.access.",
+        "The user-token flow returns a temporary code to your redirect_uri just like the standard flow; that code expires after ten minutes, and the redirect_uri sent to the token endpoint must match the one in the original request.",
       label: "official",
       sources: [
+        {
+          url: SLACK_OAUTH,
+          quote: "After approval, Slack redirects back to your `redirect_uri` with a temporary `code`, just like the standard flow.",
+          fetchedAt: F,
+        },
         { url: SLACK_OAUTH, quote: "That's your temporary authorization code, which expires after ten minutes.", fetchedAt: F },
         {
-          url: SLACK_OAUTH_ACCESS,
-          quote:
-            "A potential gotcha: while `redirect_uri` is optional, it is _required_ if your app passed it as a parameter to `oauth/authorization` in the first step of the OAuth flow.",
+          url: SLACK_OAUTH_USER_ACCESS,
+          quote: "Value passed for `redirect_uri` did not match the `redirect_uri` in the original request.",
           fetchedAt: F,
         },
       ],
@@ -1370,7 +1426,7 @@ const guide = {
     {
       id: "c-oauth-token-rotation",
       text:
-        "Slack tokens never expire unless you turn on token rotation; with rotation, access tokens expire every 12 hours, you refresh them through oauth.v2.access with grant_type=refresh_token (user tokens' refresh tokens also arrive under authed_user), every refresh token works once, and rotation cannot be turned off again.",
+        "Slack tokens never expire unless you turn on token rotation; with rotation, access tokens expire every 12 hours, you refresh them with grant_type=refresh_token (the user-token endpoint's metadata lists the refresh_token grant, and Slack's rotation guide refreshes user and bot tokens through oauth.v2.access), every refresh token works once, and rotation cannot be turned off again.",
       label: "official",
       sources: [
         { url: SLACK_OAUTH, quote: "OAuth tokens do not expire.", fetchedAt: F },
@@ -1392,15 +1448,21 @@ const guide = {
             "When you use `grant_type=refresh_token` and pass your `refresh_token` as an argument, this method _refreshes_ an access token, whether bot or user.",
           fetchedAt: F,
         },
-        { url: SLACK_OAUTH_ACCESS, quote: "\"access_token\": \"xoxe.xoxp-1234\", \"expires_in\": 43200", fetchedAt: F },
+        { url: SLACK_MCP_AS_META, quote: "\"grant_types_supported\":[\"authorization_code\",\"refresh_token\"", fetchedAt: F },
       ],
     },
     {
       id: "c-oauth-pkce",
       text:
-        "PKCE is an optional Slack app setting meant for public clients such as desktop and mobile apps: turning it on marks the app as a public client for good, refresh tokens then expire in 30 days, and an app without it that sends PKCE parameters gets pkce_not_allowed.",
+        "Slack supports PKCE (S256) as an optional security feature meant for public clients such as desktop and mobile apps: turning it on marks the app as a public client for good, refresh tokens then expire in 30 days, and an app that is not allowed to use PKCE gets pkce_not_allowed.",
       label: "official",
       sources: [
+        {
+          url: SLACK_PKCE,
+          quote:
+            "Proof Key for Code Exchange, or PKCE, is an optional security feature that is part of the OAuth standard",
+          fetchedAt: F,
+        },
         {
           url: SLACK_PKCE,
           quote:
@@ -1417,7 +1479,8 @@ const guide = {
           quote: "Note that if PKCE is enabled, all refresh tokens issued to your app will expire in 30 days instead of lasting indefinitely.",
           fetchedAt: F,
         },
-        { url: SLACK_OAUTH_ACCESS, quote: "`pkce_not_allowed` The app is not allowed to use the PKCE flow.", fetchedAt: F },
+        { url: SLACK_OAUTH_USER_ACCESS, quote: "`pkce_not_allowed` The app is not allowed to use the PKCE flow.", fetchedAt: F },
+        { url: SLACK_MCP_AS_META, quote: "\"code_challenge_methods_supported\":[\"S256\"]", fetchedAt: F },
       ],
     },
     {
@@ -1489,13 +1552,31 @@ const guide = {
       url: SLACK_OAUTH,
       title: "Installing via OAuth authorization code flow",
       publisher: "Slack",
-      summary: "Slack's OAuth install flow, including the rules a redirect URL must follow.",
+      summary: "Slack's OAuth install flow, the separate user-token flow (/oauth/v2_user/authorize and oauth.v2.user.access), and the rules a redirect URL must follow.",
     },
     {
       url: SLACK_OAUTH_ACCESS,
       title: "oauth.v2.access method",
       publisher: "Slack",
-      summary: "The token endpoint reference: arguments, HTTP Basic client auth, refresh with grant_type=refresh_token, and the error codes it returns.",
+      summary: "The standard flow's token endpoint (bot and user tokens): HTTP Basic client auth, refresh with grant_type=refresh_token, and the error codes it returns.",
+    },
+    {
+      url: SLACK_OAUTH_USER_ACCESS,
+      title: "oauth.v2.user.access method",
+      publisher: "Slack",
+      summary: "The token endpoint of the user-token flow this page's code uses; open it for its arguments, example response and error codes.",
+    },
+    {
+      url: SLACK_MCP,
+      title: "Slack MCP server",
+      publisher: "Slack",
+      summary: "Slack's MCP server page; its Authentication section lists the authorization and token endpoints for Slack user tokens.",
+    },
+    {
+      url: SLACK_MCP_AS_META,
+      title: "OAuth authorization server metadata (mcp.slack.com)",
+      publisher: "Slack",
+      summary: "Machine-readable metadata for the user-token endpoints: the response type, grant types, client auth method and PKCE method they support.",
     },
     {
       url: SLACK_TOKEN_ROTATION,
@@ -1587,12 +1668,13 @@ const guide = {
   ],
 
   oauth: {
-    authorizeUrl: "https://slack.com/oauth/v2/authorize",
-    tokenUrl: "https://slack.com/api/oauth.v2.access",
-    scopeParam: "user_scope",
+    authorizeUrl: "https://slack.com/oauth/v2_user/authorize",
+    tokenUrl: "https://slack.com/api/oauth.v2.user.access",
+    scopeParam: "scope",
     scopeSeparator: "comma",
+    okField: "ok",
     extraAuthorizeParams: {},
-    clientAuth: "basic",
+    clientAuth: "body",
     tokenRequest: "form",
     refresh: "optional",
     pkce: "no",
@@ -1602,16 +1684,16 @@ const guide = {
       what: "the connected user's name and ID and the workspace's name, ID and URL (no scopes needed)",
     },
     notes: [
-      "The user token is at authed_user.access_token (an xoxp- token) in Slack's response, not at the top-level access_token, which only appears when you also request bot scopes. Read it from authed_user, and with token rotation on read authed_user.refresh_token too.",
-      "Slack reports most failures with \"ok\": false in the JSON body, so check the ok field of every response, not only the HTTP status.",
-      "These scopes are user-token scopes, so they go in user_scope. Bot scopes go in scope, and you can send both in one authorize URL.",
-      "The code expires after ten minutes. If you send redirect_uri to the authorize URL, send the same value to oauth.v2.access.",
-      "Slack strongly recommends HTTP Basic auth for the client ID and secret, as below; client_id and client_secret as form fields also work, as in Slack's own curl example.",
-      "Slack tokens never expire unless you turn on token rotation under OAuth & Permissions. With rotation, access tokens last 12 hours, each refresh token works once (store the new one every time), and rotation cannot be turned off again.",
-      "PKCE is an opt-in setting for desktop and mobile apps. Turning it on makes your app a public client for good and makes refresh tokens expire in 30 days, so a server app like this one leaves it off; an app without it gets pkce_not_allowed if it sends code_verifier.",
+      "This is Slack's user-token flow (/oauth/v2_user/authorize, then oauth.v2.user.access), which Slack's install guide says to use when you only need user tokens: the scopes go in scope and the user token comes back the standard OAuth way. If you also need a bot token, use the standard flow instead (/oauth/v2/authorize with user scopes in user_scope, then oauth.v2.access), where the user token is at authed_user.access_token, not the top-level access_token.",
+      "Slack reports failures with \"ok\": false in the JSON body, so the HTTP status check below is not enough: also check that the body's ok field is true, on the token response and on every API call.",
+      "The code expires after ten minutes, and the redirect_uri you send to oauth.v2.user.access must match the one in the authorize URL. Slack only redirects to a Redirect URL saved under OAuth & Permissions, and it must use HTTPS.",
+      "Slack's metadata for this token endpoint lists client_secret_post, so the code sends client_id and client_secret as form fields. The standard flow's oauth.v2.access page recommends HTTP Basic instead.",
+      "Slack tokens never expire unless you turn on token rotation under OAuth & Permissions. With rotation, access tokens last 12 hours, each refresh token works once (store the new one every time), and rotation cannot be turned off again. Slack's rotation guide sends refreshes to oauth.v2.access, which refreshes user tokens too, if the refresh below is refused.",
+      "pkce is \"no\" here only because this is server code: Slack does support PKCE (S256), but as an opt-in setting for desktop and mobile apps. Turning it on makes your app a public client for good and makes refresh tokens expire in 30 days, and an app not allowed to use PKCE gets pkce_not_allowed if it sends code_verifier.",
     ],
     claimIds: [
       "c-oauth-endpoints",
+      "c-oauth-flow-choice",
       "c-oauth-client-auth",
       "c-oauth-response",
       "c-oauth-code-exchange",
@@ -1740,6 +1822,12 @@ const guide = {
       claimIds: ["c-scope-rules", "c-composio-user-scopes"],
     },
     {
+      title: "Slack's install guide gives two answers on which token endpoint to use",
+      detail:
+        "The install guide says to use oauth.v2.user.access (with /oauth/v2_user/authorize) when you only need user tokens, then in the same section says to use oauth.v2.access unless your client cannot pass both scope sets in one request. It spells the user parameter scope_user there; the authorize parameter is user_scope. This guide's paths only need user tokens, so the code uses the user-token flow. Keep each pair together: v2_user/authorize with oauth.v2.user.access, and v2/authorize with oauth.v2.access. The oauth.v2.user.access error list still has oauth_authorization_url_mismatch, whose text says the flow must start at /oauth/v2/authorize; no page explains when the user-token flow returns it.",
+      claimIds: ["c-oauth-flow-choice", "c-oauth-endpoints", "c-oauth-response"],
+    },
+    {
       title: "The Marketplace install threshold is written two ways",
       detail:
         "The review guide says apps under 10 active workspaces are blocked from submitting. The guidelines and the November 2026 changelog call an app low-usage only when it has fewer than 10 active workspaces and fewer than 20 monthly active users, and a low-usage app cannot resubmit for 30 days. Plan for 10 workspaces.",
@@ -1784,7 +1872,8 @@ const guide = {
     "Which redirect URI the Composio dashboard shows today for a new Slack auth config (v1 or v3).",
     "Whether the install in the workspace where you built the app keeps internal (50+ per minute) limits after you activate public distribution.",
     "Whether Composio's Slack message triggers on your own app need user-level or bot-level message event subscriptions in Slack. Slack's Real-time Search page says apps that request user-token *:history scopes for Real-time Search should not have user-level ones.",
-    "Whether Slack's /oauth/v2/authorize accepts or ignores response_type=code: the generic code on this page sends it, but Slack's install guide does not list it as a parameter.",
+    "The oauth.v2.user.access page's example response (access_token at the top level) and its argument list (which prefers HTTP Basic and lists refresh_token) are in the page's HTML but not in the text the site's reader returns, so no quote here comes from them. The top-level token rests on Slack calling the method RFC-compliant and saying it follows the standard OAuth spec.",
+    "That the authorization-server metadata on mcp.slack.com describes these endpoints for every Slack app, not only for MCP clients: Slack's MCP page links it, and it names the same authorize and token URLs.",
   ],
 
   handsOn: { status: "not-run" },

@@ -219,6 +219,10 @@ export const OAuthInfo = z.object({
   clientAuth: z.enum(["body", "basic", "unknown"]).default("body"),
   /** How the token request is sent: a form-encoded POST (most), a JSON POST (Notion), or GET query parameters (Meta). */
   tokenRequest: z.enum(["form", "json", "query"]).default("form"),
+  /** Headers the provider requires on token and API calls, e.g. { "Notion-Version": "..." }. */
+  headers: z.record(z.string(), z.string()).default({}),
+  /** Some providers answer HTTP 200 with an error body (Slack: { "ok": false }): the boolean field to check. */
+  okField: z.string().optional(),
   /** Does the provider issue refresh tokens for this kind of app? */
   refresh: z.enum(["yes", "no", "optional", "unknown"]).default("unknown"),
   pkce: z.enum(["required", "supported", "no", "unknown"]).default("unknown"),

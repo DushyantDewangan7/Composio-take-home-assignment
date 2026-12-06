@@ -26,6 +26,7 @@ const U = {
   tokens: "https://developers.facebook.com/docs/facebook-login/guides/access-tokens",
   longLived: "https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived",
   manualFlow: "https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow",
+  flb: "https://developers.facebook.com/docs/facebook-login/facebook-login-for-business",
   oidc: "https://developers.facebook.com/docs/facebook-login/guides/advanced/oidc-token",
   graphOverview: "https://developers.facebook.com/docs/graph-api/overview",
   securing: "https://developers.facebook.com/docs/graph-api/securing-requests",
@@ -1013,7 +1014,7 @@ const guide = {
     // ---- Raw OAuth flow (oauth block) ----
     {
       id: "c-oauth-endpoints",
-      text: "Facebook Login sends the user to https://www.facebook.com/v27.0/dialog/oauth, and your server exchanges the code with an HTTP GET to https://graph.facebook.com/v27.0/oauth/access_token, passing client_id, redirect_uri, client_secret and code as query parameters; the redirect URI must be listed under Valid OAuth redirect URIs and must match the one used to start login.",
+      text: "Meta's manual-flow page (written for consumer Facebook Login) sends the user to https://www.facebook.com/v27.0/dialog/oauth, and your server exchanges the code with an HTTP GET to https://graph.facebook.com/v27.0/oauth/access_token, passing client_id, redirect_uri, client_secret and code as query parameters; the redirect URI must be listed under Valid OAuth redirect URIs and must match the one used to start login.",
       label: "official",
       sources: [
         {
@@ -1050,7 +1051,7 @@ const guide = {
     },
     {
       id: "c-oauth-scope",
-      text: "The login dialog's scope parameter is a comma or space separated list of permissions, response_type=code is the default, and a permission the user declined is only asked again when the URL adds auth_type=rerequest.",
+      text: "On Meta's consumer Facebook Login manual-flow page, the login dialog's scope parameter is a comma or space separated list of permissions, response_type=code is the default, and a permission the user declined is only asked again when the URL adds auth_type=rerequest.",
       label: "official",
       sources: [
         {
@@ -1069,6 +1070,111 @@ const guide = {
           url: U.manualFlow,
           quote:
             "once someone has declined a permission, the Login Dialog will not re-ask them for it unless you explicitly tell the dialog you’re re-asking for a declined permission. ... You do this by adding the `auth_type=rerequest` parameter to your Login Dialog URL",
+          fetchedAt: D,
+        },
+      ],
+    },
+    {
+      id: "c-oauth-flb",
+      text: "Apps created with a use case that supports Facebook Login for Business use it automatically and cannot switch back to Facebook Login. Its login is driven by a configuration you create under Facebook Login for Business > Configurations: config_id replaces scope (scope can still be sent for User access tokens, but Meta recommends against it), and every permission requested must be granted or the app gets none.",
+      label: "official",
+      sources: [
+        {
+          url: U.createApp,
+          quote: "Some products, such as Facebook Login for Business or Webhooks, might be automatically included in your use case.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote:
+            "New business type apps and new apps created with a use case that supports Facebook Login for Business use it automatically.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote:
+            "Apps that were created with Facebook Login for Business, such as new business type apps or new apps with a supported use case, can’t switch back to Facebook Login.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote: "In the left side menu, select **Facebook Login for Business**>**Configurations**.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote: "You will receive a **Configuration ID** that you will use in your code to invoke the login dialog.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote:
+            "Note that `config_id` has replaced `scope` (although `scope` can still be included, we recommend that you do not use it).",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote:
+            "All permissions that your app asks for during login must be granted by your app user or your app won’t be granted any permissions.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote:
+            "going to the **App Dashboard**>**Facebook Login for Business**>**Settings** and clicking the **Switch to Facebook Login** link",
+          fetchedAt: D,
+        },
+      ],
+    },
+    {
+      id: "c-oauth-flb-config-id-plain-login",
+      text: "Meta's create-app page says only that Facebook Login for Business might be added to an app automatically. Plain Facebook Login does not support config_id: a login dialog invoked with config_id might fail to load there, and config_id has to be replaced with scope.",
+      label: "official",
+      sources: [
+        {
+          url: U.createApp,
+          quote: "Some products, such as Facebook Login for Business or Webhooks, might be automatically included in your use case.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote:
+            "if the login dialog for Facebook Login for Business is invoked via configuration id, and if you decide to rollback to Facebook Login, the login dialog might fail to load as Facebook Login does not support the `config_id` parameter and you need to replace the `config_id` parameter with the `scope` parameter instead.",
+          fetchedAt: D,
+        },
+      ],
+    },
+    {
+      id: "c-oauth-flb-system-user",
+      text: "For automated, continuous access to clients' ad accounts (such as automated retrieval of ads insights), Meta points to a System-user access token configuration: it uses the authorization code grant only, config_id replaces scope (which should not be used), response_type=code and override_default_response_type=true are required, and the token defaults to never expire.",
+      label: "official",
+      sources: [
+        {
+          url: U.flb,
+          quote:
+            "Business integration system user access tokens should be used if your app performs programmatic, automated actions on your business clients’ assets without having to rely on input from an app user, or require re-authentication at a future date.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote: "Automated retrieval of ads insights",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote:
+            "This is only required if this configuration needs continuous access to business assets, such as Facebook Pages, ad accounts or Instagram accounts.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote:
+            "Note that `config_id` has replaced `scope` (which should not be used), the `response_type` has been set to `code`, since business integration system user access tokens require the authorization code grant type, and `override_default_response_type` must be set to `true`.",
+          fetchedAt: D,
+        },
+        {
+          url: U.flb,
+          quote: "Defaults to **never expire** for the common offline server-to-server communication.",
           fetchedAt: D,
         },
       ],
@@ -1366,6 +1472,67 @@ const guide = {
         "The raw OAuth flow without an SDK: the login dialog URL and its parameters, the GET code exchange, and re-asking for declined permissions; open it when you write the flow yourself.",
     },
     {
+      url: U.flb,
+      title: "Facebook Login for Business",
+      publisher: "Meta for Developers",
+      summary:
+        "The business login product that Meta says might be added automatically to an app created from a use case: configurations, config_id in place of scope, User vs System-user access tokens, and why a config_id dialog can fail on plain Facebook Login; open it before you build the login URL.",
+    },
+    {
+      url: U.createApp,
+      title: "Create an App",
+      publisher: "Meta for Developers",
+      summary: "Creating an app from use cases, what each use case adds, and when you must connect a business portfolio.",
+    },
+    {
+      url: U.appReview,
+      title: "App Review",
+      publisher: "Meta for Developers",
+      summary: "When App Review is needed and when it is not (apps used only by people with a role on them).",
+    },
+    {
+      url: U.mistakes,
+      title: "Common mistakes (App Review)",
+      publisher: "Meta for Developers",
+      summary: "The mistakes that get App Review submissions rejected; read it before you submit.",
+    },
+    {
+      url: U.modes,
+      title: "App Modes",
+      publisher: "Meta for Developers",
+      summary: "Development vs Live mode and which permissions each lets your app request.",
+    },
+    {
+      url: U.basic,
+      title: "Basic Settings (App Dashboard)",
+      publisher: "Meta for Developers",
+      summary: "App icon, display name, privacy policy, terms of service and other fields App Review and Live mode need.",
+    },
+    {
+      url: U.deletion,
+      title: "Data Deletion Callback",
+      publisher: "Meta for Developers",
+      summary: "How to give users a way to request deletion of their data, as an instructions URL or an HTTPS callback.",
+    },
+    {
+      url: U.systemUsers,
+      title: "System Users (Marketing API)",
+      publisher: "Meta for Developers",
+      summary: "System users for server-to-server Marketing API calls; cited here for its older \"Ads Management Standard Access\" naming.",
+    },
+    {
+      url: U.loginSecurity,
+      title: "Facebook Login Security",
+      publisher: "Meta for Developers",
+      summary: "Strict Mode and the exact-match rule for Valid OAuth redirect URIs.",
+    },
+    {
+      url: U.tokens,
+      title: "Access Tokens (Facebook Login)",
+      publisher: "Meta for Developers",
+      summary: "Short-lived vs long-lived user token lifetimes and the non-expiring tokens for Marketing API Standard access.",
+    },
+    {
       url: U.longLived,
       title: "Long-lived access tokens",
       publisher: "Meta for Developers",
@@ -1403,6 +1570,31 @@ const guide = {
       summary: "Auth schemes, the managed-OAuth flag and the tool list; it has no bring-your-own-app steps.",
     },
     {
+      url: U.cManaged,
+      title: "Managed OAuth apps",
+      publisher: "Composio",
+      summary: "The list of toolkits with Composio-managed OAuth; Meta Ads (METAADS) is on it.",
+    },
+    {
+      url: U.cFacebook,
+      title: "Facebook toolkit",
+      publisher: "Composio",
+      summary:
+        "Composio's Meta app setup steps for the Facebook toolkit, with the /api/v1/auth-apps/add redirect URI and a \"Publish the app\" step this guide warns against before App Review.",
+    },
+    {
+      url: U.cWhiteLabel,
+      title: "White-labeling authentication",
+      publisher: "Composio",
+      summary: "Using your own OAuth app with Composio and registering /api/v3/toolkits/auth/callback as the redirect URI.",
+    },
+    {
+      url: U.cManagedVsOwn,
+      title: "Managed vs custom auth",
+      publisher: "Composio",
+      summary: "When Composio's shared managed app is enough and when to bring your own, including shared rate limits.",
+    },
+    {
       url: U.cMigration,
       title: "Move from a managed app to your own OAuth app",
       publisher: "Composio",
@@ -1436,7 +1628,7 @@ const guide = {
     tokenUrl: "https://graph.facebook.com/v27.0/oauth/access_token",
     scopeParam: "scope",
     scopeSeparator: "comma",
-    extraAuthorizeParams: {},
+    extraAuthorizeParams: { config_id: "YOUR_CONFIG_ID" },
     clientAuth: "body",
     tokenRequest: "query",
     refresh: "no",
@@ -1444,20 +1636,26 @@ const guide = {
     firstCall: {
       method: "GET",
       url: "https://graph.facebook.com/v27.0/me?fields=id,name",
-      what: "the name and app-scoped ID of the person who connected",
+      what: "the name and ID of the person who connected",
     },
     notes: [
+      "An app created with the \"Measure ad performance data with Marketing API\" use case may get Facebook Login for Business: Meta's create-app page says only that it \"might be automatically included\". If it is there, the app cannot switch back to plain Facebook Login, and its login dialog is driven by a configuration: create one under Facebook Login for Business > Configurations (pick the token type and the ads_read permission), then replace YOUR_CONFIG_ID in the code with the Configuration ID Meta gives you.",
+      "Check which login product your app has before you send config_id. If the App Dashboard's left menu shows Facebook Login for Business > Configurations, use config_id as above. If it shows only Facebook Login, drop config_id and keep scope=ads_read: Meta says plain Facebook Login does not support config_id and the login dialog might fail to load.",
+      "With config_id, Meta says config_id has replaced scope. For a User access token configuration, scope may still be sent but Meta recommends against it; the code here still sends scope=ads_read. For a System-user access token configuration (Meta's choice for continuous, automated reads of clients' ad accounts), drop scope and add response_type=code and override_default_response_type=true.",
       "Both URLs carry the Graph API version in the path (v27.0 in Meta's manual-flow guide when this was checked). Meta calls scopes \"permissions\"; this guide needs only ads_read.",
       "The code exchange is an HTTP GET with client_id, redirect_uri, client_secret and code as query parameters, not a POST. Run it on your server: it carries your app secret. redirect_uri must be the one you sent to the login dialog.",
-      "Register the redirect URI under Facebook Login > Settings > Valid OAuth redirect URIs (Client OAuth Settings).",
-      "There is no refresh token. The code gives a short-lived token (hours). On your server, swap it for a long-lived token (about 60 days) with GET /oauth/access_token?grant_type=fb_exchange_token&client_id=…&client_secret=…&fb_exchange_token=…, and store the new string. Once a token has expired the user must log in again.",
-      "If a user unticks ads_read on the consent screen, the dialog will not ask again unless you add auth_type=rerequest to the login URL.",
+      "Register the redirect URI in Valid OAuth redirect URIs. Meta's manual-flow page puts that field under Facebook Login > Settings > Client OAuth Settings; an app on Facebook Login for Business has a Facebook Login for Business > Settings page instead, and where the field sits there was not confirmed in the current dashboard.",
+      "There is no refresh token. The code gives a short-lived token (hours). On your server, swap it for a long-lived token (about 60 days) with GET /oauth/access_token?grant_type=fb_exchange_token&client_id=…&client_secret=…&fb_exchange_token=…, and store the new string. Once a token has expired the user must log in again. A System-user access token configuration instead defaults to a token that never expires.",
+      "With Facebook Login for Business, every permission you request must be granted or the app gets none. The auth_type=rerequest trick for re-asking a declined permission comes from the consumer Facebook Login page.",
       "PKCE is documented only for Meta's OIDC code flow, which also needs openid in the scope list and a nonce. This flow uses the app secret instead.",
       "Meta's Graph API examples pass access_token as a query parameter; its WhatsApp Cloud API guide sends Authorization: Bearer to the same graph.facebook.com host, as the code here does.",
       "If Require App Secret is on (App Settings > Advanced > Security), every call also needs appsecret_proof, an HMAC-SHA256 of the access token keyed with your app secret.",
     ],
     claimIds: [
       "c-oauth-endpoints",
+      "c-oauth-flb",
+      "c-oauth-flb-system-user",
+      "c-oauth-flb-config-id-plain-login",
       "c-oauth-scope",
       "c-oauth-no-refresh",
       "c-oauth-pkce-oidc",
@@ -1558,6 +1756,12 @@ const guide = {
       detail:
         "The authorization page says \"Ads Management Standard Access is now Marketing API Access Tier\", with Standard renamed Limited and Advanced renamed Full. The system users page still tells you to search App Review for Ads Management Standard Access, the permissions reference still lists it as a leads_retrieval dependency, and the rate-limiting page calls Full access the \"standard tier\". The access-tokens page adds a third use: apps with \"Standard access to the Marketing API\" get tokens that do not expire on time, and that could mean either Limited or Full. Search the dashboard for both names, and don't confuse either with standard access to a permission such as ads_read.",
       claimIds: ["c-tier-naming", "c-full-tier", "c-tokens"],
+    },
+    {
+      title: "Meta's raw login-flow page is for the other login product",
+      detail:
+        "Meta's \"Manually Build a Login Flow\" page, the only page with the raw OAuth URLs, is written for consumer Facebook Login and uses scope. An app created from the Marketing API use case may get Facebook Login for Business instead (Meta's create-app page says it \"might be automatically included\"), and there Meta says config_id has replaced scope. If your dashboard shows Facebook Login for Business > Configurations, create a configuration and send its config_id; for continuous reads of clients' ad accounts, Meta points to a System-user access token configuration, which must not send scope. If it shows only Facebook Login, drop config_id and keep scope: plain Facebook Login does not support config_id, and the dialog might fail to load.",
+      claimIds: ["c-oauth-endpoints", "c-oauth-flb", "c-oauth-flb-system-user", "c-oauth-flb-config-id-plain-login"],
     },
     {
       title: "Composio says publish the app; Meta says wait for App Review",
