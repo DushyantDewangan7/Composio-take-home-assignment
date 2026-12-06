@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+
+# Secrets: only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# Private working notes (plan drafts, research scratch)
+notes/
+
+# Local agent runs
+.agent-runs/
+
+# Page cache for scripts
+.cache/
