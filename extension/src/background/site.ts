@@ -4,6 +4,8 @@ export interface Prepared {
   guideId: string;
   useCaseId?: string;
   consoleUrl: string;
+  /** The site the button was clicked on: the guide (and the agent's model calls) come from there. */
+  site: string;
 }
 
 /** Only our own site may prepare a run. */
@@ -31,7 +33,7 @@ export function parseSiteStart(msg: unknown, senderUrl: string | undefined): Pre
     return null;
   }
   const useCaseId = str(m.useCaseId, 120);
-  return { app, guideId, consoleUrl, ...(useCaseId ? { useCaseId } : {}) };
+  return { app, guideId, consoleUrl, site: origin, ...(useCaseId ? { useCaseId } : {}) };
 }
 
 interface InjectApi {

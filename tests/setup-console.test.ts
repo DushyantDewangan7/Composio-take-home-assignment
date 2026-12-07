@@ -15,6 +15,14 @@ describe("consoleUrlFor", () => {
       "https://www.linkedin.com/developers/apps/new",
     );
   });
+  it("knows Airtable's console, which agent-written guides only link as docs", () => {
+    expect(consoleUrlFor(withApp({ name: "Airtable", provider: "Airtable", docsHome: "https://airtable.com/developers/web/api/authentication.md" }))).toBe(
+      "https://airtable.com/create/oauth",
+    );
+  });
+  it("opens a docs page as a page, not as its raw markdown file", () => {
+    expect(consoleUrlFor(withApp({ name: "Acme", provider: "Acme", docsHome: "https://docs.acme.dev/oauth.md" }))).toBe("https://docs.acme.dev/oauth");
+  });
   it("falls back to the docs home, then gives up", () => {
     expect(consoleUrlFor(withApp({ name: "Acme", provider: "Acme", docsHome: "https://docs.acme.dev" }))).toBe("https://docs.acme.dev");
     expect(consoleUrlFor(withApp({ name: "Acme", provider: "Acme" }))).toBeNull();

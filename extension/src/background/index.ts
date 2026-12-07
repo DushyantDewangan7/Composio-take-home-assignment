@@ -53,10 +53,19 @@ async function toContent<T>(tabId: number, msg: unknown): Promise<T> {
   return r;
 }
 
-type PlanInput = { app: string; whoConnects: "team" | "customers"; access: "read" | "write" | "readwrite"; task: string; guideId?: string; useCaseId?: string };
+type PlanInput = {
+  app: string;
+  whoConnects: "team" | "customers";
+  access: "read" | "write" | "readwrite";
+  task: string;
+  guideId?: string;
+  useCaseId?: string;
+  /** Set when the run was started from a guide page: that site has the guide (an agent-written one may exist only there). */
+  site?: string;
+};
 
 async function plan(input: PlanInput) {
-  const { site } = await settings();
+  const site = input.site ?? (await settings()).site;
   const runId = (await load()).runId;
   try {
     // Started from a guide page: use that guide and path, no need to ask the site which guide fits.

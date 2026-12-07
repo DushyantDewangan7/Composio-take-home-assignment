@@ -76,7 +76,7 @@ export function Start() {
       whoConnects: who,
       access,
       task,
-      ...(prepared && prepared.app === app.trim() ? { guideId: prepared.guideId, useCaseId: prepared.useCaseId } : {}),
+      ...(prepared && prepared.app === app.trim() ? { guideId: prepared.guideId, useCaseId: prepared.useCaseId, site: prepared.site } : {}),
     });
   }
 

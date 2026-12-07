@@ -44,7 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const recent = (await recentQuickly()).map((r) => ({ id: r.id, name: r.name, slug: r.toolkitSlug, builtOn: r.builtOn }));
   const repoUrl = process.env.NEXT_PUBLIC_REPO_URL || undefined;
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} ${quote.variable}`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable} ${quote.variable}`} suppressHydrationWarning>
       <body>
         <a href="#content" className="skip-link">
           Skip to content

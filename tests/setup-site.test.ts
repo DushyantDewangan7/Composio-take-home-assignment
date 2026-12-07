@@ -5,7 +5,13 @@ const ok = { type: "siteStart", app: "LinkedIn", guideId: "gen_1", consoleUrl: "
 
 describe("parseSiteStart", () => {
   it("accepts a start from our site", () => {
-    expect(parseSiteStart(ok, "https://composiotakehomeassignment.vercel.app/g/gen_1")).toEqual({ app: "LinkedIn", guideId: "gen_1", consoleUrl: ok.consoleUrl });
+    expect(parseSiteStart(ok, "https://composiotakehomeassignment.vercel.app/g/gen_1")).toEqual({
+      app: "LinkedIn",
+      guideId: "gen_1",
+      consoleUrl: ok.consoleUrl,
+      site: "https://composiotakehomeassignment.vercel.app",
+    });
+    expect(parseSiteStart(ok, "http://localhost:3000/g/gen_1")?.site).toBe("http://localhost:3000");
     expect(parseSiteStart({ ...ok, useCaseId: "customers" }, "http://localhost:3000/g/gen_1")?.useCaseId).toBe("customers");
   });
   it("ignores other sites, bad console URLs and missing fields", () => {
