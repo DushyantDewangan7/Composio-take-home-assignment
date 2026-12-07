@@ -20,6 +20,12 @@ describe("consoleUrlFor", () => {
       "https://airtable.com/create/oauth",
     );
   });
+  it("knows Spotify's and Discord's create-app pages", () => {
+    expect(consoleUrlFor(withApp({ name: "Spotify", provider: "Spotify", docsHome: "https://developer.spotify.com/documentation/web-api" }))).toBe(
+      "https://developer.spotify.com/dashboard/create",
+    );
+    expect(consoleUrlFor(withApp({ name: "Discord", provider: "Discord" }))).toBe("https://discord.com/developers/applications");
+  });
   it("opens a docs page as a page, not as its raw markdown file", () => {
     expect(consoleUrlFor(withApp({ name: "Acme", provider: "Acme", docsHome: "https://docs.acme.dev/oauth.md" }))).toBe("https://docs.acme.dev/oauth");
   });

@@ -4,6 +4,8 @@ import type { Guide } from "../guide-schema";
 export const KNOWN_CONSOLES: Record<string, string> = {
   linkedin: "https://www.linkedin.com/developers/apps/new",
   airtable: "https://airtable.com/create/oauth",
+  spotify: "https://developer.spotify.com/dashboard/create",
+  discord: "https://discord.com/developers/applications",
 };
 
 /** Where a setup run started from the site opens: the guide's console, a known one, then the docs or homepage. */
