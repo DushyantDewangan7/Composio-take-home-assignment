@@ -117,6 +117,8 @@ export interface JobState {
   videos?: VideoHit[];
   draft?: unknown;
   draftModel?: string;
+  /** A usable but thin draft set aside while a later model tries; kept if every later model fails. */
+  thinDraft?: { draft: unknown; model: string };
   quoteResults?: Record<string, boolean>;
   guideId?: string;
 }

@@ -364,6 +364,11 @@ const STEPS: Record<StepName, (job: JobState) => Promise<Outcome>> = {
     const MAX_MODEL_ATTEMPTS = maxModelAttempts(models);
     if (job.attempts.length >= MAX_MODEL_ATTEMPTS || job.modelIndex >= models.length) {
       const last = job.attempts[job.attempts.length - 1]?.result ?? "no attempt";
+      if (job.thinDraft) {
+        job.draft = job.thinDraft.draft as Draft;
+        job.draftModel = job.thinDraft.model;
+        return { status: "warn", note: `Kept ${job.thinDraft.model}'s shorter draft: no model after it answered (${last}).` };
+      }
       throw new StepFail("BAD_MODEL_OUTPUT", msg.outOfAttempts(job.attempts.length, last), true);
     }
     const quota = await takeModelAttempt();
@@ -381,7 +386,13 @@ const STEPS: Record<StepName, (job: JobState) => Promise<Outcome>> = {
       job.modelIndex++;
       return attemptNo < MAX_MODEL_ATTEMPTS && job.modelIndex < models.length ? models[job.modelIndex] : null;
     };
-    const giveUp = (code: ErrorCode, message: string): never => {
+    const giveUp = (code: ErrorCode, message: string) => {
+      // A thinner guide beats no guide: keep the draft set aside earlier.
+      if (job.thinDraft) {
+        job.draft = job.thinDraft.draft as Draft;
+        job.draftModel = job.thinDraft.model;
+        return { status: "warn" as const, note: `Kept ${job.thinDraft.model}'s shorter draft: the models after it failed (${message})` };
+      }
       throw new StepFail(code, msg.outOfAttempts(attemptNo, message), true);
     };
 
@@ -391,6 +402,7 @@ const STEPS: Record<StepName, (job: JobState) => Promise<Outcome>> = {
       const thin = parsed.ok ? thinDraftReason(parsed.draft) : null;
       if (parsed.ok && thin && attemptNo < MAX_MODEL_ATTEMPTS && job.modelIndex + 1 < models.length) {
         job.attempts.push({ model, result: `unusable answer: ${thin}`, ms: res.ms });
+        job.thinDraft ??= { draft: parsed.draft, model };
         const next = nextModel();
         const message = msg.badOutput({ model, reason: thin, next });
         job.notice = { code: "BAD_MODEL_OUTPUT", message };
@@ -412,7 +424,7 @@ const STEPS: Record<StepName, (job: JobState) => Promise<Outcome>> = {
       job.attempts.push({ model, result: `unusable answer: ${reason}`, ms: res.ms });
       const next = nextModel();
       const message = msg.badOutput({ model, reason, next });
-      if (!next) giveUp("BAD_MODEL_OUTPUT", message);
+      if (!next) return giveUp("BAD_MODEL_OUTPUT", message);
       job.notice = { code: "BAD_MODEL_OUTPUT", message };
       return { retryInSec: 2, note: message };
     }
@@ -420,27 +432,30 @@ const STEPS: Record<StepName, (job: JobState) => Promise<Outcome>> = {
     job.attempts.push({ model, result: `${res.kind}${res.status ? ` ${res.status}` : ""}: ${res.message}`, ms: res.ms });
     const next = nextModel();
     if (res.kind === "rate") {
-      if (res.quota === "per-day" && !next) throw new StepFail("DAILY_QUOTA", msg.dailyQuota(hoursUntilPacificMidnight()), true);
+      if (res.quota === "per-day" && !next) {
+        if (job.thinDraft) return giveUp("DAILY_QUOTA", msg.dailyQuota(hoursUntilPacificMidnight()));
+        throw new StepFail("DAILY_QUOTA", msg.dailyQuota(hoursUntilPacificMidnight()), true);
+      }
       const waitSec = Math.min(60, res.retryAfterSec ?? 20);
       const message = msg.rateLimited({ model, quota: res.quota, next, waitSec, attempt: attemptNo, max: MAX_MODEL_ATTEMPTS });
-      if (!next) giveUp("MODEL_RATE_LIMITED", message);
+      if (!next) return giveUp("MODEL_RATE_LIMITED", message);
       job.notice = { code: "MODEL_RATE_LIMITED", message };
       return { retryInSec: waitSec, note: message };
     }
     if (res.kind === "overloaded") {
       const message = msg.overloaded({ model, next, waitSec: 5, status: res.status });
-      if (!next) giveUp("MODEL_OVERLOADED", message);
+      if (!next) return giveUp("MODEL_OVERLOADED", message);
       job.notice = { code: "MODEL_OVERLOADED", message };
       return { retryInSec: 5, note: message };
     }
     if (res.kind === "timeout") {
       const message = msg.timeout({ model, sec: MODEL_TIMEOUT_MS / 1000, next });
-      if (!next) giveUp("MODEL_TIMEOUT", message);
+      if (!next) return giveUp("MODEL_TIMEOUT", message);
       job.notice = { code: "MODEL_TIMEOUT", message };
       return { retryInSec: 1, note: message };
     }
     const message = msg.modelError({ model, detail: res.message, next });
-    if (!next) giveUp("MODEL_ERROR", message);
+    if (!next) return giveUp("MODEL_ERROR", message);
     job.notice = { code: "MODEL_ERROR", message };
     return { retryInSec: 2, note: message };
   },

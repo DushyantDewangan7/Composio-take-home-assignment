@@ -394,6 +394,43 @@ describe("runner", () => {
     return next;
   }
 
+  it("keeps a thin draft when every later model fails, instead of losing the guide", async () => {
+    const KEYS = ["GEMINI_API_KEY", "GEMINI_MODELS", "GROQ_API_KEY", "OPENROUTER_API_KEY"];
+    const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+    for (const k of KEYS) delete process.env[k];
+    Object.assign(process.env, { GEMINI_API_KEY: "g", GEMINI_MODELS: "g1,g2" });
+    const thin = {
+      oneLiner: "x",
+      claims: [],
+      steps: [{ id: "a", title: "Create app", actor: "you", gate: "none", detail: "d", substeps: [], links: [] }],
+      paths: { team: { label: "Team", summary: "s", stepIds: ["a"] }, customers: { label: "Customers", summary: "s", stepIds: ["a"] } },
+    };
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        ++call === 1
+          ? new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(thin) }] }, finishReason: "STOP" }] }), { status: 200 })
+          : new Response(JSON.stringify({ error: { message: "overloaded" } }), { status: 503 }),
+      ),
+    );
+    try {
+      const store = getStore();
+      const job = await seed({ stepIndex: 5, pages: PAGES, app: { name: "Miro", slug: "miro", domain: null }, officialDomain: "miro.com" });
+      let j = await advanceJob(job.id);
+      for (let i = 0; i < 5 && j?.status === "waiting" && j.stepIndex === 5; i++) {
+        await store.set(`job:${job.id}`, { ...j, busy: undefined, waitUntil: Date.now() - 1 }, 3600);
+        j = await advanceJob(job.id);
+      }
+      expect(j?.status).not.toBe("failed");
+      expect(j?.stepIndex).toBeGreaterThan(5);
+      expect(j?.draftModel).toBe("g1");
+    } finally {
+      for (const k of KEYS) if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
   it("moves on to Groq and OpenRouter when every Gemini model is overloaded", async () => {
     const KEYS = ["GEMINI_API_KEY", "GEMINI_MODELS", "GROQ_API_KEY", "GROQ_MODELS", "OPENROUTER_API_KEY", "OPENROUTER_MODELS"];
     const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
