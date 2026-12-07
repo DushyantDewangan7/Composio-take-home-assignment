@@ -14,6 +14,7 @@ mkdirSync(dist, { recursive: true });
 const common = { bundle: true, minify: true, sourcemap: false, target: "chrome120", logLevel: "warning", define: { "process.env.NODE_ENV": '"production"' } };
 await build({ ...common, entryPoints: [path.join(here, "src/background/index.ts")], outfile: path.join(dist, "background.js"), format: "esm" });
 await build({ ...common, entryPoints: [path.join(here, "src/content/index.ts")], outfile: path.join(dist, "content.js"), format: "iife" });
+await build({ ...common, entryPoints: [path.join(here, "src/site/index.ts")], outfile: path.join(dist, "site.js"), format: "iife" });
 await build({ ...common, entryPoints: [path.join(here, "src/panel/main.tsx")], outfile: path.join(dist, "panel.js"), format: "iife", jsx: "automatic" });
 cpSync(path.join(here, "src/panel/panel.css"), path.join(dist, "panel.css"));
 cpSync(path.join(here, "panel.html"), path.join(dist, "panel.html"));

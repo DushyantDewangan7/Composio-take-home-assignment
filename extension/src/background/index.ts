@@ -3,6 +3,7 @@ import { intakeFields } from "../../../lib/setup-agent/intake";
 import { buildAuthorizeUrl, classifyAuthorizeResult } from "../../../lib/setup-agent/verify";
 import type { Action, Profile, Snapshot } from "../../../lib/setup-agent/types";
 import { assist, DEFAULT_SITE, getGuide, pollJob, startPlan } from "./api";
+import { parseSiteStart } from "./site";
 import { initialState, reduce, type RunEvent, type RunState } from "./run";
 
 /**
@@ -52,10 +53,15 @@ async function toContent<T>(tabId: number, msg: unknown): Promise<T> {
   return r;
 }
 
-async function plan(input: { app: string; whoConnects: "team" | "customers"; access: "read" | "write" | "readwrite"; task: string }) {
+type PlanInput = { app: string; whoConnects: "team" | "customers"; access: "read" | "write" | "readwrite"; task: string; guideId?: string; useCaseId?: string };
+
+async function plan(input: PlanInput) {
   const { site } = await settings();
   try {
-    const start = await startPlan(site, { input: input.app, ...input });
+    // Started from a guide page: use that guide and path, no need to ask the site which guide fits.
+    const start = input.guideId
+      ? ({ kind: "guide", guideId: input.guideId, useCaseId: input.useCaseId } as const)
+      : await startPlan(site, { input: input.app, whoConnects: input.whoConnects, access: input.access, task: input.task });
     let guideId: string;
     let useCaseId: string | undefined;
     if (start.kind === "job") {
@@ -76,6 +82,7 @@ async function plan(input: { app: string; whoConnects: "team" | "customers"; acc
       oauth: guide.oauth ?? null,
       scopes: pickUseCase(guide, p.useCaseId).scopes.map((s) => s.name),
     });
+    await chrome.storage.session.remove("prepared");
   } catch (e) {
     await dispatch({ type: "planFailed", reason: (e as Error).message });
   }
@@ -178,15 +185,41 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 type PanelMsg =
-  | { type: "start"; app: string; tabId: number; providerOrigin: string; whoConnects: "team" | "customers"; access: "read" | "write" | "readwrite"; task: string }
+  | ({ type: "start"; tabId: number; providerOrigin: string } & PlanInput)
+  | { type: "siteStart" }
   | { type: "event"; ev: RunEvent }
   | { type: "verify" }
   | { type: "continue" }
   | { type: "newRun" };
 
-chrome.runtime.onMessage.addListener((msg: PanelMsg, _sender, reply) => {
+/**
+ * A click on "Set this up with the agent" on our site. The side panel is opened first, with no await before it,
+ * so Chrome still counts the click; if Chrome refuses, the icon gets a badge and the page asks for a click on it.
+ */
+function onSiteStart(msg: unknown, sender: chrome.runtime.MessageSender, reply: (r: unknown) => void): void {
+  const windowId = sender.tab?.windowId;
+  const opening: Promise<boolean> = windowId != null ? chrome.sidePanel.open({ windowId }).then(() => true, () => false) : Promise.resolve(false);
+  (async () => {
+    const prepared = parseSiteStart(msg, sender.url);
+    if (!prepared) return reply({ ok: false, panelOpened: false });
+    const profile = (await load()).profile;
+    state = { ...initialState(), profile };
+    await chrome.storage.session.set({ run: state, prepared });
+    await chrome.tabs.create({ url: prepared.consoleUrl, active: true, ...(windowId != null ? { windowId } : {}) });
+    const panelOpened = await opening;
+    if (!panelOpened) await chrome.action.setBadgeText({ text: "1" });
+    reply({ ok: true, panelOpened });
+  })();
+}
+
+chrome.runtime.onMessage.addListener((msg: PanelMsg, sender, reply) => {
+  if (msg.type === "siteStart") {
+    onSiteStart(msg, sender, reply);
+    return true;
+  }
   (async () => {
     if (msg.type === "start") {
+      await chrome.action.setBadgeText({ text: "" });
       const { autoFill } = await settings();
       await dispatch({ type: "reset", app: msg.app, providerOrigin: msg.providerOrigin, tabId: msg.tabId, autoFill });
       void plan(msg);

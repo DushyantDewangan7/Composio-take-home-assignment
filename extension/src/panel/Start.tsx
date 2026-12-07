@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Play } from "lucide-react";
 import { send } from "./App";
+import type { Prepared } from "../background/site";
 
 const GENERIC = new Set(["www", "developers", "developer", "dev", "api", "console", "app", "apps", "dashboard", "portal", "platform", "admin", "accounts", "account", "cloud", "my", "build", "marketplace"]);
 
@@ -18,16 +19,27 @@ export function Start() {
   const [access, setAccess] = useState<"read" | "write" | "readwrite">("read");
   const [task, setTask] = useState("");
   const [err, setErr] = useState("");
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
 
   useEffect(() => {
-    void chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => {
+    void (async () => {
+      const p = ((await chrome.storage.session.get("prepared")).prepared as Prepared | undefined) ?? null;
+      setPrepared(p);
+      const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
       setTab(t ?? null);
+      if (p) return setApp(p.app);
       try {
         if (t?.url) setApp(guessApp(new URL(t.url).hostname));
       } catch {
         /* chrome:// pages */
       }
-    });
+    })();
+    // The console tab opened from the site may still be loading: pick up its address when it does.
+    const onUpd = (_id: number, _info: chrome.tabs.OnUpdatedInfo, t: chrome.tabs.Tab) => {
+      if (t.active && t.url?.startsWith("https://")) setTab(t);
+    };
+    chrome.tabs.onUpdated.addListener(onUpd);
+    return () => chrome.tabs.onUpdated.removeListener(onUpd);
   }, []);
 
   let origin = "";
@@ -45,12 +57,22 @@ export function Start() {
     // Must run inside the click: Chrome only asks for site access during a user gesture.
     const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
     if (!granted) return setErr(`I need access to ${new URL(origin).hostname} to read and fill its forms.`);
-    await send({ type: "start", app: app.trim(), tabId: tab.id, providerOrigin: origin, whoConnects: who, access, task });
+    await send({
+      type: "start",
+      app: app.trim(),
+      tabId: tab.id,
+      providerOrigin: origin,
+      whoConnects: who,
+      access,
+      task,
+      ...(prepared && prepared.app === app.trim() ? { guideId: prepared.guideId, useCaseId: prepared.useCaseId } : {}),
+    });
   }
 
   return (
     <section className="card">
       <h1 className="h1">Set up an OAuth app</h1>
+      {prepared && <p className="hint">From the {prepared.app} guide you were reading on OAuth Launch Check.</p>}
       <p className="hint">
         {usable ? (
           <>
