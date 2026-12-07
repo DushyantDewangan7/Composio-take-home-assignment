@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { checkIpLimit } from "@/lib/budget";
 import { cors, preflight } from "@/lib/cors";
-import { generateJson, modelChain } from "@/lib/llm";
+import { assistChain, generateJson } from "@/lib/llm";
 import { buildDecidePrompt, DECIDE_SYSTEM, parseDecision } from "@/lib/setup-agent/prompt";
 import { Snapshot } from "@/lib/setup-agent/types";
 
@@ -12,7 +12,8 @@ import { Snapshot } from "@/lib/setup-agent/types";
  */
 export const maxDuration = 60;
 
-const PER_MODEL_TIMEOUT_MS = 25_000;
+/** A page decision is small: a healthy model answers in a few seconds, so a stuck one is dropped quickly. */
+const PER_MODEL_TIMEOUT_MS = 15_000;
 const MAX_MODELS = 3;
 const PER_10_MIN = 60;
 
@@ -51,7 +52,7 @@ export const POST = cors(async (req: Request) => {
   const prompt = buildDecidePrompt(input);
   let retryInSec = 60;
   const tried: string[] = [];
-  for (const model of modelChain().slice(0, MAX_MODELS)) {
+  for (const model of assistChain().slice(0, MAX_MODELS)) {
     const res = await generateJson({ model, system: DECIDE_SYSTEM, prompt, timeoutMs: PER_MODEL_TIMEOUT_MS });
     if (res.ok) {
       const decision = parseDecision(res.text, input.snapshot);

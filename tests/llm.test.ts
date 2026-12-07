@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { generateJson, hasAnyModelKey, modelChain } from "../lib/llm";
+import { assistChain, generateJson, hasAnyModelKey, modelChain } from "../lib/llm";
 
-const KEYS = ["GEMINI_API_KEY", "GEMINI_MODELS", "GROQ_API_KEY", "GROQ_MODELS", "OPENROUTER_API_KEY", "OPENROUTER_MODELS"];
+const KEYS = ["ASSIST_MODELS", "GEMINI_API_KEY", "GEMINI_MODELS", "GROQ_API_KEY", "GROQ_MODELS", "OPENROUTER_API_KEY", "OPENROUTER_MODELS"];
 let saved: Record<string, string | undefined>;
 beforeEach(() => {
   saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
@@ -42,6 +42,19 @@ describe("modelChain", () => {
     expect(hasAnyModelKey()).toBe(false);
     process.env.OPENROUTER_API_KEY = "o";
     expect(hasAnyModelKey()).toBe(true);
+  });
+});
+
+describe("assistChain", () => {
+  it("uses ASSIST_MODELS when set", () => {
+    process.env.GEMINI_API_KEY = "g";
+    process.env.ASSIST_MODELS = "gemini-3.5-flash, groq:x";
+    expect(assistChain()).toEqual(["gemini-3.5-flash", "groq:x"]);
+  });
+  it("falls back to the normal chain", () => {
+    process.env.GEMINI_API_KEY = "g";
+    process.env.GEMINI_MODELS = "a";
+    expect(assistChain()).toEqual(["a"]);
   });
 });
 

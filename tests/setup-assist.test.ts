@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const gen = vi.fn();
 vi.mock("@/lib/llm", () => ({
   generateJson: (...a: unknown[]) => gen(...a),
-  modelChain: () => ["m1", "groq:m2", "openrouter:m3"],
+  assistChain: () => ["m1", "groq:m2", "openrouter:m3"],
   hasAnyModelKey: () => true,
 }));
 vi.mock("@/lib/budget", () => ({ checkIpLimit: async () => ({ ok: true, limit: 60, resetAt: new Date() }) }));

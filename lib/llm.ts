@@ -38,6 +38,11 @@ export function modelChain(): ModelRef[] {
   return out;
 }
 
+/** The setup agent's per-page calls: ASSIST_MODELS (fast models first) when set, else the normal chain. */
+export function assistChain(): ModelRef[] {
+  return process.env.ASSIST_MODELS ? list(process.env.ASSIST_MODELS) : modelChain();
+}
+
 export function hasAnyModelKey(): boolean {
   return Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY);
 }
