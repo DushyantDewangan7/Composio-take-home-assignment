@@ -34,11 +34,11 @@ export async function modelAttemptsToday(): Promise<number> {
 }
 
 /** Fixed 10-minute window per network. Raw IPs are never stored, only a hash. */
-export async function checkIpLimit(ip: string): Promise<{ ok: boolean; limit: number; resetAt: Date }> {
-  const limit = Number(process.env.GEN_IP_LIMIT ?? 6) || 6;
+export async function checkIpLimit(ip: string, bucket = "rl", max?: number): Promise<{ ok: boolean; limit: number; resetAt: Date }> {
+  const limit = max ?? (Number(process.env.GEN_IP_LIMIT ?? 6) || 6);
   const windowMs = 10 * 60 * 1000;
   const windowStart = Math.floor(Date.now() / windowMs) * windowMs;
-  const key = `rl:${createHash("sha256").update(ip).digest("hex").slice(0, 32)}:${windowStart}`;
+  const key = `${bucket}:${createHash("sha256").update(ip).digest("hex").slice(0, 32)}:${windowStart}`;
   const n = await getStore().incr(key, 600);
   return { ok: n <= limit, limit, resetAt: new Date(windowStart + windowMs) };
 }
