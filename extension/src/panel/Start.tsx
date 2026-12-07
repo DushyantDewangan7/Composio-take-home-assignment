@@ -12,6 +12,19 @@ export function guessApp(hostname: string): string {
   return name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
 }
 
+/**
+ * The provider's console tab. In the side panel: the tab in front. Opened as a normal tab (panel.html), the panel
+ * itself is in front, so: the most recently used https tab in its window.
+ */
+async function consoleTab(): Promise<chrome.tabs.Tab | undefined> {
+  const self = await chrome.tabs.getCurrent?.();
+  if (!self) return (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+  const tabs = await chrome.tabs.query({ windowId: self.windowId });
+  return tabs
+    .filter((t) => t.id !== self.id && t.url?.startsWith("https://"))
+    .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))[0];
+}
+
 export function Start() {
   const [tab, setTab] = useState<chrome.tabs.Tab | null>(null);
   const [app, setApp] = useState("");
@@ -25,7 +38,7 @@ export function Start() {
     void (async () => {
       const p = ((await chrome.storage.session.get("prepared")).prepared as Prepared | undefined) ?? null;
       setPrepared(p);
-      const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const t = await consoleTab();
       setTab(t ?? null);
       if (p) return setApp(p.app);
       try {
@@ -63,16 +76,26 @@ export function Start() {
 
   async function start() {
     setErr("");
-    if (!tab?.id || !usable) return setErr("Open the provider's developer console in this tab first (an https:// page).");
+    // The tab in front now, not the one in front when the panel opened (a console tab opened from the site may have
+    // finished loading before the panel was listening). Chrome keeps the click's activation for a few seconds.
+    const now = await consoleTab();
+    let nowOrigin = "";
+    try {
+      nowOrigin = now?.url ? new URL(now.url).origin : "";
+    } catch {
+      nowOrigin = "";
+    }
+    if (now) setTab(now);
+    if (!now?.id || !nowOrigin.startsWith("https://")) return setErr("Open the provider's developer console in this tab first (an https:// page).");
     if (!app.trim()) return setErr("Type the app's name.");
     // Must run inside the click: Chrome only asks for site access during a user gesture.
-    const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
-    if (!granted) return setErr(`I need access to ${new URL(origin).hostname} to read and fill its forms.`);
+    const granted = await chrome.permissions.request({ origins: [`${nowOrigin}/*`] });
+    if (!granted) return setErr(`I need access to ${new URL(nowOrigin).hostname} to read and fill its forms.`);
     await send({
       type: "start",
       app: app.trim(),
-      tabId: tab.id,
-      providerOrigin: origin,
+      tabId: now.id,
+      providerOrigin: nowOrigin,
       whoConnects: who,
       access,
       task,

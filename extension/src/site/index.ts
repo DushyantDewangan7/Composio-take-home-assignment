@@ -12,6 +12,8 @@ declare global {
 
 const root = document.documentElement;
 root.dataset.oauthSetupAgent = chrome.runtime.getManifest().version;
+// The extension's id, so its panel can also be opened as a normal tab (chrome-extension://<id>/panel.html).
+root.dataset.oauthSetupAgentId = chrome.runtime.id;
 window.dispatchEvent(new Event("oauth-setup-agent-ready"));
 
 let lastClick = 0;
