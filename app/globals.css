@@ -2232,3 +2232,41 @@ a.ref:hover {
     min-height: 44px;
   }
 }
+
+/* ------------------------------------------------- Setup agent box */
+
+.agent-box {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--link-tint);
+}
+.agent-box > svg {
+  margin-top: 2px;
+  color: var(--link);
+}
+.agent-box-h {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+}
+.agent-box p {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-2);
+  max-width: 64ch;
+}
+@media (max-width: 639px) {
+  .agent-box {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .agent-box .btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

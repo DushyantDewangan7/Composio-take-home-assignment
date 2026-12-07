@@ -51,6 +51,7 @@ import { formatDayRange, toDays } from "@/lib/waits";
 import { AppLogo } from "./AppLogo";
 import { CodeSection } from "./CodeSection";
 import { CopyButton } from "./CopyButton";
+import { SetupAgentBox } from "./SetupAgentBox";
 import { VideoFacade } from "./VideoFacade";
 import {
   ACTOR,
@@ -445,6 +446,8 @@ export async function GuideView({ guide, ucId, from }: { guide: Guide; ucId?: st
             </section>
 
             <Tiles h={h} />
+
+            <SetupAgentBox appName={guide.app.name} guideId={guide.id} />
 
             <section className="route" aria-labelledby="route-h">
               <h3 className="sub-h" id="route-h">

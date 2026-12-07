@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Bot, Calculator, CircleCheck, ExternalLink, FolderGit2, Hourglass, ScanSearch, Search } from "lucide-react";
+import { Bot, Calculator, MousePointerClick, CircleCheck, ExternalLink, FolderGit2, Hourglass, ScanSearch, Search } from "lucide-react";
 import { DIFFICULTIES, type Difficulty, type VerdictKind } from "@/lib/headline";
 import type { WhoConnects } from "@/lib/guide-schema";
 import { AppLogo } from "./AppLogo";
@@ -274,6 +274,10 @@ export function SidePanel({
       )}
 
       <div className="shelf-foot">
+        <Link href="/setup-agent" onClick={onNavigate}>
+          <MousePointerClick size={16} strokeWidth={1.75} aria-hidden="true" />
+          Setup agent (Chrome)
+        </Link>
         <Link href="/method" onClick={onNavigate}>
           <Calculator size={16} strokeWidth={1.75} aria-hidden="true" />
           How answers are worked out

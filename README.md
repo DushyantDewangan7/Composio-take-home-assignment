@@ -39,6 +39,19 @@ Live site: `[fill in after deploy]` · Two-minute walkthrough: `[fill in]`
 | check | Find every quote on the page it cites; keep an endpoint only if code finds the URL on an official page | no |
 | compose | Validate, override actors (login, payment, submit are always yours), compute the headline, save | no |
 
+## The OAuth Setup Agent (Chrome extension)
+
+Reading a guide is half the job; the other half is clicking through the provider's console. The setup agent does that part with you. It is a Chrome side panel that:
+
+1. gets a plan: the checked guide for the app, or a guide the live agent writes on the spot for an app outside the library;
+2. asks once for what it can't know (app name, website, privacy policy and terms URLs, redirect URIs, support email, scopes, plus provider extras such as Meta's data-deletion URL);
+3. reads each console page and fills it from your answers, one model call per page (`POST /api/assist`, Gemini → Groq → OpenRouter free tiers);
+4. stops whenever a person has to act, and finishes with the client ID, a live check of the authorize URL and an exportable log.
+
+Safety is enforced in code (`lib/setup-agent/guard.ts`), not by the prompt: no passwords, codes, CAPTCHAs, terms checkboxes, payment, or final create / register / submit / publish / delete buttons; secret fields are blanked in the browser before anything is sent; a value that isn't from your answers, the plan or the page waits for your OK.
+
+Install: `npm run ext:build` (or download `/oauth-setup-agent.zip` from the site), then `chrome://extensions` → Developer mode → Load unpacked → the `oauth-setup-agent` folder. Code: `extension/` (panel, service worker, content script) and `lib/setup-agent/` (shared, tested logic).
+
 ## How the answers are kept honest
 
 - **The headline is computed, not written.** Each guide is a list of steps with an actor and a gate (install cap, rate cap, review, terms, marketplace, security assessment, business verification). `lib/headline.ts` turns the steps of the chosen path into the difficulty, your work, the approval wait, the blockers and the launch answer. A guide cannot say "no approval" at the top and "ten weeks of review" below.
@@ -69,7 +82,8 @@ The library works with no keys. Live generation needs `GEMINI_API_KEY` and `TAVI
 
 | Variable | Needed for |
 |---|---|
-| `GEMINI_API_KEY` | Writing live guides (Google AI Studio, free tier) |
+| `GEMINI_API_KEY` | Writing live guides and the setup agent's page decisions (Google AI Studio, free tier) |
+| `GROQ_API_KEY`, `OPENROUTER_API_KEY` | Fallbacks when Gemini's free quota is used up (optional; `GROQ_MODELS` / `OPENROUTER_MODELS` override the models) |
 | `TAVILY_API_KEY` | Finding the provider's docs and videos |
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` + `KV_REST_API_TOKEN`, or `REDIS_URL` | Saving runs and generated guides on Vercel (Upstash, Vercel's Redis integration, or any Redis server) |
 | `JINA_API_KEY` | Reading pages beyond about 20 a minute |
@@ -84,6 +98,7 @@ npm run typecheck
 npm run check:guide -- outlook    # what a library guide computes to, path by path
 npm run verify:library            # re-fetch every official quote and match it
 npm run agent -- "Miro"           # run the live agent from the terminal
+npm run ext:build                 # build the setup extension into extension/dist and public/oauth-setup-agent.zip
 ```
 
 ## Key decisions
