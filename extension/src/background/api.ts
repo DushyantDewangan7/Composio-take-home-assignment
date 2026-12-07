@@ -9,9 +9,13 @@ export const DEFAULT_SITE = "https://composiotakehomeassignment.vercel.app";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function call<T>(site: string, path: string, init?: RequestInit): Promise<T> {
+  // The site's functions stop at 60 s; never wait longer than that, or a dropped connection freezes the run.
   const res = await fetch(`${site.replace(/\/$/, "")}${path}`, {
+    signal: AbortSignal.timeout(75_000),
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+  }).catch((e: Error) => {
+    throw new Error(e.name === "TimeoutError" ? "The site took too long to answer." : `Couldn't reach the site (${e.message}).`);
   });
   const j = (await res.json().catch(() => ({}))) as T & { error?: string; retryInSec?: number };
   if (!res.ok) throw Object.assign(new Error(j.error ?? `HTTP ${res.status}`), { status: res.status, retryInSec: j.retryInSec });

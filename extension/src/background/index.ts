@@ -46,9 +46,13 @@ async function inject(tabId: number): Promise<void> {
   await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
 }
 
+/** Rejects after ms: a tab that never answers (frozen, discarded, mid-navigation) must not freeze the run. */
+const within = <T,>(p: Promise<T>, ms: number, what: string): Promise<T> =>
+  Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error(`${what} didn't answer in ${ms / 1000} s.`)), ms))]);
+
 async function toContent<T>(tabId: number, msg: unknown): Promise<T> {
-  await inject(tabId);
-  const r = (await chrome.tabs.sendMessage(tabId, msg)) as { ok: boolean; error?: string } & T;
+  await within(inject(tabId), 20_000, "The page");
+  const r = (await within(chrome.tabs.sendMessage(tabId, msg), 20_000, "The page")) as { ok: boolean; error?: string } & T;
   if (!r?.ok) throw new Error(r?.error ?? "The page didn't answer.");
   return r;
 }
@@ -194,6 +198,12 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   // A page change ends a hand-over or a question: re-read the page (unanswered questions come back from that read).
   if (s.phase === "handover" || s.phase === "asking") await dispatch({ type: "pageChanged" });
   if (s.phase === "handover" || s.phase === "asking" || s.phase === "working") void work();
+});
+
+// Chrome stops an idle service worker, even one in the middle of a run. When it starts again, pick a working run back up
+// (its state is in chrome.storage.session) instead of leaving the panel on "Reading the page..." for good.
+void load().then((s) => {
+  if (s.phase === "working" && s.tabId != null && !s.pending.length) void work();
 });
 
 chrome.action.onClicked.addListener((tab) => {
