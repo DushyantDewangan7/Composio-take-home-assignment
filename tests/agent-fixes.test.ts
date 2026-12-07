@@ -394,6 +394,23 @@ describe("runner", () => {
     return next;
   }
 
+  it("moves to the next model at once when one is out of quota, instead of waiting a minute", async () => {
+    const KEYS = ["GEMINI_API_KEY", "GEMINI_MODELS", "GROQ_API_KEY", "OPENROUTER_API_KEY", "USE_LITELM"];
+    const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+    for (const k of KEYS) delete process.env[k];
+    Object.assign(process.env, { GEMINI_API_KEY: "g", GEMINI_MODELS: "g1,g2" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { message: "quota" } }), { status: 429, headers: { "retry-after": "60" } })));
+    try {
+      const job = await seed({ stepIndex: 5, pages: PAGES, app: { name: "Miro", slug: "miro", domain: null }, officialDomain: "miro.com" });
+      const j = await advanceJob(job.id);
+      expect(j?.status).toBe("waiting");
+      expect((j!.waitUntil ?? 0) - Date.now()).toBeLessThanOrEqual(3000);
+    } finally {
+      for (const k of KEYS) if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
   it("keeps a thin draft when every later model fails, instead of losing the guide", async () => {
     const KEYS = ["GEMINI_API_KEY", "GEMINI_MODELS", "GROQ_API_KEY", "OPENROUTER_API_KEY"];
     const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));

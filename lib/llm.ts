@@ -8,7 +8,9 @@ import { generateJson as geminiGenerate, geminiModels, MAX_OUTPUT_TOKENS, type G
 export type ModelRef = string;
 export type ModelResult = GeminiResult;
 
-const COMPAT: Record<"groq" | "openrouter", { url: string; keyEnv: string; modelsEnv: string; defaults: string }> = {
+type Compat = "groq" | "openrouter" | "glm";
+
+const COMPAT: Record<Compat, { url: string | (() => string); keyEnv: string; modelsEnv: string; defaults: string }> = {
   groq: {
     url: "https://api.groq.com/openai/v1/chat/completions",
     keyEnv: "GROQ_API_KEY",
@@ -21,7 +23,16 @@ const COMPAT: Record<"groq" | "openrouter", { url: string; keyEnv: string; model
     modelsEnv: "OPENROUTER_MODELS",
     defaults: "nvidia/nemotron-3-ultra-550b-a55b:free",
   },
+  /** GLM through a LiteLLM proxy (USE_LITELM=true): OpenAI-compatible, keyed and addressed by the ANTHROPIC_* settings. */
+  glm: {
+    url: () => `${(process.env.ANTHROPIC_BASE_URL ?? "").replace(/\/+$/, "")}/v1/chat/completions`,
+    keyEnv: "ANTHROPIC_API_KEY",
+    modelsEnv: "GLM_MODELS",
+    defaults: "glm-5,glm-4-7,glm-4-7-flash",
+  },
 };
+
+const glmOn = () => process.env.USE_LITELM === "true" && Boolean(process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_BASE_URL);
 
 const list = (s: string) =>
   s
@@ -29,8 +40,13 @@ const list = (s: string) =>
     .map((m) => m.trim())
     .filter(Boolean);
 
+/**
+ * Models to try, in order. With the GLM proxy on: Gemini first, then GLM as its backup, and nothing else.
+ * Otherwise: Gemini, then Groq, then OpenRouter, for whichever keys are set.
+ */
 export function modelChain(): ModelRef[] {
   const out: ModelRef[] = process.env.GEMINI_API_KEY ? geminiModels() : [];
+  if (glmOn()) return [...out, ...list(process.env.GLM_MODELS ?? COMPAT.glm.defaults).map((m) => `glm:${m}`)];
   for (const p of ["groq", "openrouter"] as const) {
     const c = COMPAT[p];
     if (process.env[c.keyEnv]) out.push(...list(process.env[c.modelsEnv] ?? c.defaults).map((m) => `${p}:${m}`));
@@ -44,7 +60,7 @@ export function assistChain(): ModelRef[] {
 }
 
 export function hasAnyModelKey(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY);
+  return Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || glmOn());
 }
 
 export function siteUrl(): string {
@@ -52,9 +68,9 @@ export function siteUrl(): string {
 }
 
 export async function generateJson(args: { model: ModelRef; system: string; prompt: string; timeoutMs: number }): Promise<ModelResult> {
-  const m = /^(groq|openrouter):(.+)$/.exec(args.model);
+  const m = /^(groq|openrouter|glm):(.+)$/.exec(args.model);
   if (!m) return geminiGenerate(args);
-  const provider = m[1] as "groq" | "openrouter";
+  const provider = m[1] as Compat;
   const c = COMPAT[provider];
   const model = args.model;
   const key = process.env[c.keyEnv];
@@ -67,7 +83,7 @@ export async function generateJson(args: { model: ModelRef; system: string; prom
   const t0 = Date.now();
   let res: Response;
   try {
-    res = await fetch(c.url, {
+    res = await fetch(typeof c.url === "function" ? c.url() : c.url, {
       method: "POST",
       headers,
       body: JSON.stringify({

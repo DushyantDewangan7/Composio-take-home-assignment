@@ -436,7 +436,8 @@ const STEPS: Record<StepName, (job: JobState) => Promise<Outcome>> = {
         if (job.thinDraft) return giveUp("DAILY_QUOTA", msg.dailyQuota(hoursUntilPacificMidnight()));
         throw new StepFail("DAILY_QUOTA", msg.dailyQuota(hoursUntilPacificMidnight()), true);
       }
-      const waitSec = Math.min(60, res.retryAfterSec ?? 20);
+      // Each model has its own quota: with another model next, waiting for this one's quota only delays the switch.
+      const waitSec = next ? 2 : Math.min(60, res.retryAfterSec ?? 20);
       const message = msg.rateLimited({ model, quota: res.quota, next, waitSec, attempt: attemptNo, max: MAX_MODEL_ATTEMPTS });
       if (!next) return giveUp("MODEL_RATE_LIMITED", message);
       job.notice = { code: "MODEL_RATE_LIMITED", message };

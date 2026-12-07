@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assistChain, generateJson, hasAnyModelKey, modelChain } from "../lib/llm";
 
-const KEYS = ["ASSIST_MODELS", "GEMINI_API_KEY", "GEMINI_MODELS", "GROQ_API_KEY", "GROQ_MODELS", "OPENROUTER_API_KEY", "OPENROUTER_MODELS"];
+const KEYS = [
+  "ASSIST_MODELS", "GEMINI_API_KEY", "GEMINI_MODELS", "GROQ_API_KEY", "GROQ_MODELS", "OPENROUTER_API_KEY", "OPENROUTER_MODELS",
+  "USE_LITELM", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "GLM_MODELS",
+];
 let saved: Record<string, string | undefined>;
 beforeEach(() => {
   saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
@@ -42,6 +45,35 @@ describe("modelChain", () => {
     expect(hasAnyModelKey()).toBe(false);
     process.env.OPENROUTER_API_KEY = "o";
     expect(hasAnyModelKey()).toBe(true);
+  });
+});
+
+describe("GLM through the LiteLLM proxy", () => {
+  const glmOn = () => Object.assign(process.env, { USE_LITELM: "true", ANTHROPIC_API_KEY: "lk", ANTHROPIC_BASE_URL: "https://proxy.example/" });
+  it("puts GLM after Gemini and leaves out Groq and OpenRouter", () => {
+    glmOn();
+    Object.assign(process.env, { GEMINI_API_KEY: "g", GEMINI_MODELS: "gem-a,gem-b", GROQ_API_KEY: "q", OPENROUTER_API_KEY: "o" });
+    expect(modelChain()).toEqual(["gem-a", "gem-b", "glm:glm-5", "glm:glm-4-7", "glm:glm-4-7-flash"]);
+  });
+  it("takes GLM_MODELS, and counts the proxy key as a model key", () => {
+    glmOn();
+    process.env.GLM_MODELS = "glm-4-7-flash";
+    expect(modelChain()).toEqual(["glm:glm-4-7-flash"]);
+    expect(hasAnyModelKey()).toBe(true);
+  });
+  it("is off unless USE_LITELM is true", () => {
+    Object.assign(process.env, { ANTHROPIC_API_KEY: "lk", ANTHROPIC_BASE_URL: "https://proxy.example" });
+    expect(modelChain()).toEqual([]);
+  });
+  it("calls the proxy's chat completions with the bare GLM model name", async () => {
+    glmOn();
+    const fn = stubFetch(200, okChat);
+    const r = await generateJson({ model: "glm:glm-5", system: "s", prompt: "p", timeoutMs: 1000 });
+    expect(r.ok).toBe(true);
+    const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://proxy.example/v1/chat/completions");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer lk");
+    expect(JSON.parse(String(init.body)).model).toBe("glm-5");
   });
 });
 
