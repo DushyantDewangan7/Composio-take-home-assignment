@@ -36,6 +36,8 @@ const hasWord = (text: string, words: string[]) => {
   return words.some((w) => new RegExp(`(^|[^a-z])${w}([^a-z]|$)`).test(t));
 };
 
+const SECRET_CLICK = /\b(secret|token|api[- ]?key|private[- ]?key|password)s?\b/i;
+
 export function classifyAction(a: Action, snap: Snapshot, opts: { providerOrigin: string; autoFill: boolean }): { risk: Risk; reason: string } {
   if (snap.origin !== opts.providerOrigin) return { risk: "blocked", reason: `this page is on ${snap.origin}, not the provider's console` };
   const el = snap.elements.find((e) => e.id === a.id);
@@ -45,6 +47,8 @@ export function classifyAction(a: Action, snap: Snapshot, opts: { providerOrigin
   const words = `${el.label} ${el.nearText} ${el.value}`;
 
   if (a.kind === "click") {
+    // A secret shown after this click would sit in the page text the model reads: the person does it.
+    if (SECRET_CLICK.test(`${el.label} ${el.nearText}`)) return { risk: "blocked", reason: "client secrets and tokens are yours to handle: click it yourself and copy it straight to where it goes" };
     if (hasWord(words, BLOCKED_CLICK_WORDS)) return { risk: "blocked", reason: `"${(el.label || el.nearText).trim()}" is a final step: please click it yourself` };
     return { risk: "confirm", reason: "clicks always need your OK" };
   }

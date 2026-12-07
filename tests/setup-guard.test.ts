@@ -56,6 +56,17 @@ describe("classifyAction", () => {
     expect(classifyAction(act("click", "e1"), s, opts).risk).toBe("blocked");
   });
 
+  it("blocks clicks that would show or make a secret, so it never lands on a page the model reads", () => {
+    const s = snap([
+      el("e1", { tag: "button", label: "Generate client secret" }),
+      el("e2", { tag: "button", label: "Show token" }),
+      el("e3", { tag: "button", label: "Reveal API key" }),
+      el("e4", { tag: "button", label: "OAuth settings" }),
+    ]);
+    for (const id of ["e1", "e2", "e3"]) expect(classifyAction(act("click", id), s, opts).risk, id).toBe("blocked");
+    expect(classifyAction(act("click", "e4"), s, opts).risk).toBe("confirm");
+  });
+
   it("blocks ticking a terms checkbox", () => {
     const s = snap([el("e1", { type: "checkbox", label: "I have read the Platform Terms" })]);
     expect(classifyAction(act("check", "e1"), s, opts).risk).toBe("blocked");
