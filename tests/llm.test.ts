@@ -58,6 +58,18 @@ describe("assistChain", () => {
   });
 });
 
+describe("generateJson when the answer stalls mid-download", () => {
+  it("reports a timeout instead of throwing", async () => {
+    process.env.OPENROUTER_API_KEY = "ok";
+    const stalled = new Response("{}", { status: 200 });
+    Object.defineProperty(stalled, "text", { value: () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError")) });
+    vi.stubGlobal("fetch", vi.fn(async () => stalled));
+    const r = await generateJson({ model: "openrouter:slow/model:free", system: "s", prompt: "p", timeoutMs: 1000 });
+    expect(r).toMatchObject({ ok: false, kind: "timeout" });
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("generateJson on OpenAI-compatible providers", () => {
   it("calls Groq's chat completions in JSON mode with a bearer key", async () => {
     process.env.GROQ_API_KEY = "qk";

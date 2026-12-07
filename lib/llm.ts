@@ -92,8 +92,15 @@ export async function generateJson(args: { model: ModelRef; system: string; prom
       model,
     };
   }
+  // The timeout also covers reading the answer: a slow model can stall mid-download, which must count as a timeout.
+  let bodyText: string;
+  try {
+    bodyText = await res.text();
+  } catch (e) {
+    const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    return { ok: false, kind: timeout ? "timeout" : "error", message: timeout ? `no answer within ${Math.round(args.timeoutMs / 1000)} s` : "the answer broke off", ms: Date.now() - t0, model };
+  }
   const ms = Date.now() - t0;
-  const bodyText = await res.text();
   if (!res.ok) {
     let message = `HTTP ${res.status}`;
     try {
