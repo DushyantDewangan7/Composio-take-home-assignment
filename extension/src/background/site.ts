@@ -33,3 +33,27 @@ export function parseSiteStart(msg: unknown, senderUrl: string | undefined): Pre
   const useCaseId = str(m.useCaseId, 120);
   return { app, guideId, consoleUrl, ...(useCaseId ? { useCaseId } : {}) };
 }
+
+interface InjectApi {
+  tabs: { query(q: { url: string[] }): Promise<{ id?: number }[]> };
+  scripting: { executeScript(o: { target: { tabId: number }; files: string[] }): Promise<unknown> };
+}
+
+/**
+ * Declared content scripts only reach pages opened after the install, but the person usually installs from a
+ * guide tab that is still open. Load the helper into those tabs so their button appears without a reload.
+ */
+export async function injectSiteHelper(api: InjectApi): Promise<number> {
+  const tabs = await api.tabs.query({ url: SITE_ORIGINS.map((o) => `${o}/*`) });
+  let n = 0;
+  for (const t of tabs) {
+    if (t.id == null) continue;
+    try {
+      await api.scripting.executeScript({ target: { tabId: t.id }, files: ["site.js"] });
+      n++;
+    } catch {
+      /* the tab closed or can't be scripted: it gets the helper on its next load */
+    }
+  }
+  return n;
+}

@@ -20,6 +20,8 @@ export interface Pending {
 }
 
 export interface RunState {
+  /** Bumped whenever a run is replaced; async work tags its events with the id it started under. */
+  runId: number;
   phase: Phase;
   app: string;
   providerOrigin: string;
@@ -51,13 +53,13 @@ export interface RunState {
 
 export type RunEvent =
   | { type: "reset"; app: string; providerOrigin: string; tabId: number | null; autoFill: boolean }
-  | { type: "planProgress"; note: string }
-  | { type: "planReady"; plan: PlanStep[]; fields: IntakeField[]; useCaseId?: string; guideId?: string; oauth: OAuthInfo | null; scopes: string[] }
-  | { type: "planFailed"; reason: string }
+  | { type: "planProgress"; note: string; runId?: number }
+  | { type: "planReady"; runId?: number; plan: PlanStep[]; fields: IntakeField[]; useCaseId?: string; guideId?: string; oauth: OAuthInfo | null; scopes: string[] }
+  | { type: "planFailed"; reason: string; runId?: number }
   | { type: "intakeSaved"; profile: Profile }
-  | { type: "snapshot"; snap: Snapshot }
-  | { type: "decision"; decision: Decision; snap: Snapshot; model: string }
-  | { type: "actionResult"; id: string; ok: boolean; detail: string }
+  | { type: "snapshot"; snap: Snapshot; runId?: number }
+  | { type: "decision"; decision: Decision; snap: Snapshot; model: string; runId?: number }
+  | { type: "actionResult"; id: string; ok: boolean; detail: string; runId?: number }
   | { type: "approve"; index: number }
   | { type: "approveAll" }
   | { type: "reject"; index: number }
@@ -74,6 +76,7 @@ export const MAX_DECISIONS_PER_PAGE = 3;
 
 export function initialState(): RunState {
   return {
+    runId: 0,
     phase: "start",
     app: "",
     providerOrigin: "",
@@ -103,9 +106,13 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
   ];
   const afterPlan = (next: RunState): RunState => ({ ...next, phase: missingFields(next.fields, next.profile).length ? "intake" : "working" });
 
+  // Work started under a replaced run (a new run, or a click on the site's button) must not touch this one.
+  if ("runId" in ev && ev.runId !== undefined && ev.runId !== s.runId) return s;
+  if ((ev.type === "planReady" || ev.type === "planFailed" || ev.type === "planProgress") && s.phase !== "planning") return s;
+
   switch (ev.type) {
     case "reset":
-      return { ...initialState(), profile: s.profile, app: ev.app, providerOrigin: ev.providerOrigin, tabId: ev.tabId, autoFill: ev.autoFill, phase: "planning" };
+      return { ...initialState(), runId: s.runId + 1, profile: s.profile, app: ev.app, providerOrigin: ev.providerOrigin, tabId: ev.tabId, autoFill: ev.autoFill, phase: "planning" };
     case "planProgress":
       return { ...s, planningNote: ev.note };
     case "planReady": {
@@ -159,8 +166,11 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
         if ((a.kind === "fill" || a.kind === "select") && el && el.value === (a.value ?? "")) continue;
         const g = classifyAction(a, snap, { providerOrigin: s.providerOrigin, autoFill: s.autoFill });
         const source = a.kind === "click" || a.kind === "check" ? "page" : valueSource(a.value ?? "", s.profile, step, snap);
-        if (a.kind === "fill" && el?.role === "combobox" && g.risk !== "blocked")
-          pickFromList.push(`I typed "${a.value ?? ""}" into ${label}: pick it from the list yourself.`);
+        // Typing into a pick-from-list box starts a search the person must finish; typing after they pick would undo it.
+        if (a.kind === "fill" && el?.role === "combobox") {
+          pickFromList.push(`Type "${a.value ?? ""}" into ${label} and pick it from the list yourself.`);
+          continue;
+        }
         if (g.risk === "blocked") {
           blocked.push(g.reason);
           entries.push({ at: now, url: snap.url, kind: "handover", detail: `${describe(a, label)}: ${g.reason}` });

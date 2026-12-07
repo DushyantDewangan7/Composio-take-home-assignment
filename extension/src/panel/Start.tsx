@@ -39,7 +39,18 @@ export function Start() {
       if (t.active && t.url?.startsWith("https://")) setTab(t);
     };
     chrome.tabs.onUpdated.addListener(onUpd);
-    return () => chrome.tabs.onUpdated.removeListener(onUpd);
+    // The panel may already be open when the person clicks a guide's button on the site: follow the new guide.
+    const onStore = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area !== "session" || !("prepared" in changes)) return;
+      const p = (changes.prepared.newValue as Prepared | undefined) ?? null;
+      setPrepared(p);
+      if (p) setApp(p.app);
+    };
+    chrome.storage.onChanged.addListener(onStore);
+    return () => {
+      chrome.tabs.onUpdated.removeListener(onUpd);
+      chrome.storage.onChanged.removeListener(onStore);
+    };
   }, []);
 
   let origin = "";

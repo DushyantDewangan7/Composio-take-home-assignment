@@ -3,7 +3,7 @@ import { intakeFields } from "../../../lib/setup-agent/intake";
 import { buildAuthorizeUrl, classifyAuthorizeResult } from "../../../lib/setup-agent/verify";
 import type { Action, Profile, Snapshot } from "../../../lib/setup-agent/types";
 import { assist, DEFAULT_SITE, getGuide, pollJob, startPlan } from "./api";
-import { parseSiteStart } from "./site";
+import { injectSiteHelper, parseSiteStart } from "./site";
 import { initialState, reduce, type RunEvent, type RunState } from "./run";
 
 /**
@@ -57,6 +57,7 @@ type PlanInput = { app: string; whoConnects: "team" | "customers"; access: "read
 
 async function plan(input: PlanInput) {
   const { site } = await settings();
+  const runId = (await load()).runId;
   try {
     // Started from a guide page: use that guide and path, no need to ask the site which guide fits.
     const start = input.guideId
@@ -65,8 +66,8 @@ async function plan(input: PlanInput) {
     let guideId: string;
     let useCaseId: string | undefined;
     if (start.kind === "job") {
-      await dispatch({ type: "planProgress", note: "No checked guide for this app: the live agent is writing one (about 2 minutes)." });
-      guideId = await pollJob(site, start.jobId, (note) => void dispatch({ type: "planProgress", note }));
+      await dispatch({ type: "planProgress", runId, note: "No checked guide for this app: the live agent is writing one (about 2 minutes)." });
+      guideId = await pollJob(site, start.jobId, (note) => void dispatch({ type: "planProgress", runId, note }));
     } else {
       guideId = start.guideId;
       useCaseId = start.useCaseId;
@@ -75,6 +76,7 @@ async function plan(input: PlanInput) {
     const p = planFromGuide(guide, useCaseId);
     await dispatch({
       type: "planReady",
+      runId,
       plan: p.steps,
       fields: intakeFields(guide, p.useCaseId),
       useCaseId: p.useCaseId,
@@ -82,9 +84,8 @@ async function plan(input: PlanInput) {
       oauth: guide.oauth ?? null,
       scopes: pickUseCase(guide, p.useCaseId).scopes.map((s) => s.name),
     });
-    await chrome.storage.session.remove("prepared");
   } catch (e) {
-    await dispatch({ type: "planFailed", reason: (e as Error).message });
+    await dispatch({ type: "planFailed", runId, reason: (e as Error).message });
   }
   void work();
 }
@@ -96,6 +97,7 @@ async function work(): Promise<void> {
   try {
     for (let guard = 0; guard < 20; guard++) {
       let s = await load();
+      const runId = s.runId;
       const tabId = s.tabId;
       if (tabId == null) break;
       // Approved actions run in any phase: the person may approve while the agent waits.
@@ -107,29 +109,31 @@ async function work(): Promise<void> {
         } catch (e) {
           result = { ok: false, detail: (e as Error).message };
         }
-        s = await dispatch({ type: "actionResult", id: a.id, ...result });
+        s = await dispatch({ type: "actionResult", runId, id: a.id, ...result });
+        if (s.runId !== runId) return;
         await sleep(a.kind === "click" ? 1500 : 150);
       }
       if (s.phase !== "working" || s.pending.length) break;
       const { snap } = await toContent<{ snap: Snapshot }>(tabId, { type: "snapshot" });
-      s = await dispatch({ type: "snapshot", snap });
+      s = await dispatch({ type: "snapshot", runId, snap });
       if (s.phase !== "working") break;
       const { site } = await settings();
       try {
         const done = s.log.filter((l) => l.kind === "action" && l.result === "ok").map((l) => l.detail).slice(-15);
         const r = await assist(site, { app: s.app, step: s.plan[s.stepIndex] ?? null, profile: s.profile, snapshot: snap, done });
-        s = await dispatch({ type: "decision", decision: r.decision, snap, model: r.model });
+        s = await dispatch({ type: "decision", runId, decision: r.decision, snap, model: r.model });
       } catch (e) {
         const err = e as Error & { retryInSec?: number };
         s = await dispatch({
           type: "decision",
+          runId,
           snap,
           model: "",
           decision: { message: "", actions: [], ask: [], handoff: { reason: err.message }, stepDone: false, clientId: null },
         });
         break;
       }
-      if (!s.queue.length) break;
+      if (s.runId !== runId || !s.queue.length) break;
     }
   } catch (e) {
     await dispatch({ type: "fail", error: (e as Error).message });
@@ -182,6 +186,7 @@ chrome.action.onClicked.addListener((tab) => {
 });
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  void injectSiteHelper(chrome as unknown as Parameters<typeof injectSiteHelper>[0]);
 });
 
 type PanelMsg =
@@ -202,8 +207,8 @@ function onSiteStart(msg: unknown, sender: chrome.runtime.MessageSender, reply: 
   (async () => {
     const prepared = parseSiteStart(msg, sender.url);
     if (!prepared) return reply({ ok: false, panelOpened: false });
-    const profile = (await load()).profile;
-    state = { ...initialState(), profile };
+    const old = await load();
+    state = { ...initialState(), runId: old.runId + 1, profile: old.profile };
     await chrome.storage.session.set({ run: state, prepared });
     await chrome.tabs.create({ url: prepared.consoleUrl, active: true, ...(windowId != null ? { windowId } : {}) });
     const panelOpened = await opening;
@@ -220,6 +225,8 @@ chrome.runtime.onMessage.addListener((msg: PanelMsg, sender, reply) => {
   (async () => {
     if (msg.type === "start") {
       await chrome.action.setBadgeText({ text: "" });
+      // The prepared guide (if any) travels in this message; it must not prefill a later run.
+      await chrome.storage.session.remove("prepared");
       const { autoFill } = await settings();
       await dispatch({ type: "reset", app: msg.app, providerOrigin: msg.providerOrigin, tabId: msg.tabId, autoFill });
       void plan(msg);
@@ -232,9 +239,10 @@ chrome.runtime.onMessage.addListener((msg: PanelMsg, sender, reply) => {
     } else if (msg.type === "verify") {
       void verify();
     } else if (msg.type === "newRun") {
-      const profile = (await load()).profile;
-      state = { ...initialState(), profile };
+      const old = await load();
+      state = { ...initialState(), runId: old.runId + 1, profile: old.profile };
       await chrome.storage.session.set({ run: state });
+      await chrome.storage.session.remove("prepared");
     }
     reply({ ok: true });
   })();

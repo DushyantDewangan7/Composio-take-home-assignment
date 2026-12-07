@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSiteStart } from "../extension/src/background/site";
+import { injectSiteHelper, parseSiteStart } from "../extension/src/background/site";
 
 const ok = { type: "siteStart", app: "LinkedIn", guideId: "gen_1", consoleUrl: "https://www.linkedin.com/developers/apps/new" };
 
@@ -15,5 +15,25 @@ describe("parseSiteStart", () => {
     expect(parseSiteStart({ ...ok, consoleUrl: "javascript:alert(1)" }, "http://localhost:3000/")).toBeNull();
     expect(parseSiteStart({ ...ok, consoleUrl: "http://linkedin.com" }, "http://localhost:3000/")).toBeNull();
     expect(parseSiteStart({ type: "siteStart", app: "X" }, "http://localhost:3000/")).toBeNull();
+  });
+});
+
+describe("injectSiteHelper", () => {
+  it("loads the helper into our site's tabs that were open before the install", async () => {
+    const calls: number[] = [];
+    let asked: string[] = [];
+    const n = await injectSiteHelper({
+      tabs: { query: async (q: { url: string[] }) => ((asked = q.url), [{ id: 1 }, { id: 2 }, {}]) },
+      scripting: {
+        executeScript: async (o: { target: { tabId: number }; files: string[] }) => {
+          if (o.target.tabId === 2) throw new Error("tab is gone");
+          calls.push(o.target.tabId);
+          expect(o.files).toEqual(["site.js"]);
+        },
+      },
+    });
+    expect(asked).toEqual(["https://composiotakehomeassignment.vercel.app/*", "http://localhost:3000/*"]);
+    expect(calls).toEqual([1]);
+    expect(n).toBe(1);
   });
 });

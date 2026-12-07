@@ -115,14 +115,38 @@ describe("run reducer", () => {
     expect(s.asks).toEqual([]);
   });
 
-  it("hands over after typing into a pick-from-list field", () => {
-    const s = reduce(working(), {
-      type: "decision",
-      snap: snap([el("e1", { role: "combobox", label: "LinkedIn Page" })]),
-      model: "m",
-      decision: decision({ actions: [{ kind: "fill", id: "e1", value: "Acme", reason: "" }] }),
-    });
-    expect(s.handover).toMatch(/pick it from the list/);
+  it("leaves a pick-from-list field to the person instead of typing into it", () => {
+    for (const autoFill of [true, false]) {
+      const s = reduce(working({ autoFill }), {
+        type: "decision",
+        snap: snap([el("e1", { role: "combobox", label: "LinkedIn Page" })]),
+        model: "m",
+        decision: decision({ actions: [{ kind: "fill", id: "e1", value: "Acme", reason: "" }] }),
+      });
+      expect(s.queue).toEqual([]);
+      expect(s.pending).toEqual([]);
+      expect(s.handover).toMatch(/Type "Acme" into LinkedIn Page and pick it from the list yourself/);
+    }
+  });
+
+  it("ignores a plan that arrives for a run that was replaced", () => {
+    const first = reduce(initialState(), { type: "reset", app: "LinkedIn", providerOrigin: "https://www.linkedin.com", tabId: 1, autoFill: false });
+    const second = reduce(first, { type: "reset", app: "GitHub", providerOrigin: "https://github.com", tabId: 2, autoFill: false });
+    expect(second.runId).not.toBe(first.runId);
+    const s = reduce(second, { type: "planReady", runId: first.runId, plan: [step("li")], fields: [], guideId: "gen_li", oauth: null, scopes: [] });
+    expect(s).toBe(second);
+  });
+
+  it("ignores a model answer for a run that was replaced", () => {
+    const w = working();
+    const next = reduce(w, { type: "reset", app: "GitHub", providerOrigin: "https://github.com", tabId: 2, autoFill: false });
+    const s = reduce(next, { type: "decision", runId: w.runId, snap: snap([el("e1")]), model: "m", decision: decision({ actions: [{ kind: "fill", id: "e1", value: "Acme Agent", reason: "" }] }) });
+    expect(s).toBe(next);
+  });
+
+  it("ignores a plan when no run is planning", () => {
+    const s0 = initialState();
+    expect(reduce(s0, { type: "planReady", plan: [step("x")], fields: [], oauth: null, scopes: [] })).toBe(s0);
   });
 
   it("asks for a value the page needs, then carries on", () => {
