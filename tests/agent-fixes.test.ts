@@ -394,6 +394,35 @@ describe("runner", () => {
     return next;
   }
 
+  it("moves on to Groq and OpenRouter when every Gemini model is overloaded", async () => {
+    const KEYS = ["GEMINI_API_KEY", "GEMINI_MODELS", "GROQ_API_KEY", "GROQ_MODELS", "OPENROUTER_API_KEY", "OPENROUTER_MODELS"];
+    const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+    Object.assign(process.env, { GEMINI_API_KEY: "g", GEMINI_MODELS: "g1,g2,g3", GROQ_API_KEY: "q", GROQ_MODELS: "q1", OPENROUTER_API_KEY: "o", OPENROUTER_MODELS: "o1" });
+    const hosts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        hosts.push(new URL(url).host);
+        return new Response(JSON.stringify({ error: { message: "overloaded" } }), { status: 503 });
+      }),
+    );
+    try {
+      const store = getStore();
+      const job = await seed({ stepIndex: 5, pages: PAGES, app: { name: "Miro", slug: "miro", domain: null }, officialDomain: "miro.com" });
+      let j = await advanceJob(job.id);
+      for (let i = 0; i < 10 && j?.status === "waiting"; i++) {
+        await store.set(`job:${job.id}`, { ...j, busy: undefined, waitUntil: Date.now() - 1 }, 3600);
+        j = await advanceJob(job.id);
+      }
+      expect(hosts).toContain("api.groq.com");
+      expect(hosts).toContain("openrouter.ai");
+      expect(j?.status).toBe("failed");
+    } finally {
+      for (const k of KEYS) if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
   it("does not run a finished job again, and never runs past the last step", async () => {
     const done = await seed({ status: "done", stepIndex: 8, guideId: "gen_x" });
     expect((await advanceJob(done.id))?.status).toBe("done");

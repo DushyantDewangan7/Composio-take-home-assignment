@@ -16,7 +16,11 @@ import { SearchError, searchQueries, tavilySearch } from "./search";
 import { domainVerified, STEP_NAMES, type ErrorCode, type JobState, type Page, type StepName } from "./types";
 import { buildPrompt, parseDraft, SYSTEM_PROMPT, thinDraftReason, type Draft } from "./write";
 
-const MAX_MODEL_ATTEMPTS = 3;
+/**
+ * One try per model in the chain (at least 3, at most 6), so an overloaded Gemini still falls through
+ * to Groq and OpenRouter instead of giving up after the third Gemini model.
+ */
+const maxModelAttempts = (models: unknown[]) => Math.min(6, Math.max(3, models.length));
 const MODEL_TIMEOUT_MS = 90_000;
 const TOTAL_PAGE_CHARS = 50_000;
 /** Unexpected errors in a row on one step before the run stops instead of retrying forever. */
@@ -357,6 +361,7 @@ const STEPS: Record<StepName, (job: JobState) => Promise<Outcome>> = {
   async write(job) {
     if (!hasAnyModelKey()) throw new StepFail("NO_MODEL_KEY", msg.noModelKey(), true);
     const models = modelChain();
+    const MAX_MODEL_ATTEMPTS = maxModelAttempts(models);
     if (job.attempts.length >= MAX_MODEL_ATTEMPTS || job.modelIndex >= models.length) {
       const last = job.attempts[job.attempts.length - 1]?.result ?? "no attempt";
       throw new StepFail("BAD_MODEL_OUTPUT", msg.outOfAttempts(job.attempts.length, last), true);

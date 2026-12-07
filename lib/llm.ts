@@ -13,13 +13,13 @@ const COMPAT: Record<"groq" | "openrouter", { url: string; keyEnv: string; model
     url: "https://api.groq.com/openai/v1/chat/completions",
     keyEnv: "GROQ_API_KEY",
     modelsEnv: "GROQ_MODELS",
-    defaults: "llama-3.3-70b-versatile",
+    defaults: "openai/gpt-oss-120b",
   },
   openrouter: {
     url: "https://openrouter.ai/api/v1/chat/completions",
     keyEnv: "OPENROUTER_API_KEY",
     modelsEnv: "OPENROUTER_MODELS",
-    defaults: "meta-llama/llama-3.3-70b-instruct:free",
+    defaults: "nvidia/nemotron-3-ultra-550b-a55b:free",
   },
 };
 

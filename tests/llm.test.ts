@@ -30,7 +30,7 @@ describe("modelChain", () => {
     process.env.GROQ_API_KEY = "q";
     process.env.OPENROUTER_API_KEY = "o";
     const chain = modelChain();
-    expect(chain.slice(-2)).toEqual(["groq:llama-3.3-70b-versatile", "openrouter:meta-llama/llama-3.3-70b-instruct:free"]);
+    expect(chain.slice(-2)).toEqual(["groq:openai/gpt-oss-120b", "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"]);
     expect(chain[0]).not.toContain(":");
   });
   it("skips Gemini entries without a Gemini key", () => {
