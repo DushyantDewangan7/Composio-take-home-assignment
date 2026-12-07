@@ -82,6 +82,11 @@ export function App() {
         <p className="app-line">
           Setting up <strong>{run.app}</strong>
           {run.guideId ? <> · plan from the {run.guideId.startsWith("gen_") ? "agent-written" : "checked"} guide</> : null}
+          {(run.phase === "working" || run.phase === "handover" || run.phase === "asking") && (
+            <button className="link-btn" onClick={() => sendEvent({ type: "editDetails" })}>
+              Edit my details
+            </button>
+          )}
           <button className="link-btn" onClick={() => send({ type: "newRun" })}>
             New run
           </button>

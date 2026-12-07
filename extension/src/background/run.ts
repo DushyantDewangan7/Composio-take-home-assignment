@@ -59,6 +59,7 @@ export type RunEvent =
   | { type: "planReady"; runId?: number; plan: PlanStep[]; fields: IntakeField[]; useCaseId?: string; guideId?: string; oauth: OAuthInfo | null; scopes: string[] }
   | { type: "planFailed"; reason: string; runId?: number }
   | { type: "intakeSaved"; profile: Profile }
+  | { type: "editDetails" }
   | { type: "snapshot"; snap: Snapshot; runId?: number }
   | { type: "decision"; decision: Decision; snap: Snapshot; model: string; runId?: number }
   | { type: "actionResult"; id: string; ok: boolean; detail: string; runId?: number }
@@ -254,6 +255,9 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
     }
     case "pageChanged":
       return s.phase === "asking" || s.phase === "handover" ? { ...s, phase: "working", asks: [], handover: undefined, decisionsOnPage: 0 } : s;
+    case "editDetails":
+      // Proposals were built from the old details: drop them; the agent reads the page again once the form is saved.
+      return { ...s, phase: "intake", pending: [], queue: [], asks: [], handover: undefined, decisionsOnPage: 0, log: log("action", "You opened your details to edit them.") };
     case "handoverCleared":
       return { ...s, phase: "working", handover: undefined, decisionsOnPage: 0 };
     case "askAnswered":

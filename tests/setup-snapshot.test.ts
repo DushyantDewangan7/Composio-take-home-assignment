@@ -23,6 +23,12 @@ describe("takeSnapshot", () => {
     expect(JSON.stringify(s)).toContain("Iv1.visible");
   });
 
+  it("names an input from the label a wrapper above it carries (Asana's create-app form)", () => {
+    document.body.innerHTML = `<div><div class="lbl">App name <span>*</span></div><div class="box"><input type="text"></div></div>`;
+    const e = takeSnapshot(document).elements[0];
+    expect(e.label || e.nearText).toBe("App name *");
+  });
+
   it("flags a visible password field", () => {
     document.body.innerHTML = `<form><input type="text" name="login"><input type="password" name="pw"></form>`;
     const s = takeSnapshot(document);

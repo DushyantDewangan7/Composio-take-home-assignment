@@ -33,6 +33,16 @@ describe("run reducer", () => {
     expect(s.phase).toBe("working");
   });
 
+  it("lets the person edit saved details mid-run: back to the form, stale proposals dropped", () => {
+    let s = working({ pending: [{ action: { id: "e6", kind: "fill", value: "Acme Agent" }, risk: "confirm", source: "profile", label: "App name" }] } as Partial<RunState>);
+    s = reduce(s, { type: "editDetails" });
+    expect(s.phase).toBe("intake");
+    expect(s.pending).toEqual([]);
+    s = reduce(s, { type: "intakeSaved", profile: { ...FULL, appName: "Acme (test)" } });
+    expect(s.phase).toBe("working");
+    expect(s.profile.appName).toBe("Acme (test)");
+  });
+
   it("goes straight to work when the saved profile already has everything", () => {
     let s = reduce({ ...initialState(), profile: FULL }, { type: "reset", app: "GitHub", providerOrigin: "https://github.com", tabId: 1, autoFill: true });
     s = reduce(s, { type: "planReady", plan: [step("a")], fields: intakeFields(null), useCaseId: "x", guideId: "github", oauth: null, scopes: [] });

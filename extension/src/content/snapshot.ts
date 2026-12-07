@@ -64,11 +64,22 @@ function labelOf(el: Element): string {
   return clean(el.getAttribute("title"));
 }
 
+/**
+ * Text just before the element: its nearest earlier sibling with text, else its parent's text. Consoles often wrap
+ * an input in empty boxes with the label one level up (Asana's "App name"), so climb a few levels looking.
+ */
 function nearTextOf(el: Element): string {
-  let prev = el.previousElementSibling;
-  while (prev && !prev.textContent?.trim()) prev = prev.previousElementSibling;
-  if (prev) return clean(prev.textContent, 120);
-  return clean(el.parentElement?.textContent, 120);
+  let node: Element = el;
+  for (let depth = 0; depth < 4; depth++) {
+    let prev = node.previousElementSibling;
+    while (prev && !prev.textContent?.trim()) prev = prev.previousElementSibling;
+    if (prev) return clean(prev.textContent, 120);
+    const parent = node.parentElement;
+    if (!parent || parent === el.ownerDocument.body) break;
+    if (parent.textContent?.trim()) return clean(parent.textContent, 120);
+    node = parent;
+  }
+  return "";
 }
 
 /** Ids stay stable while the page lives; numbering continues after the highest id already on the page. */
