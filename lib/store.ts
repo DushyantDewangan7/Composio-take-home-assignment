@@ -119,12 +119,26 @@ function memoryStore(): Store {
   };
 }
 
+/**
+ * First non-empty env value whose name is one of `names`, or ends with one of `suffixes`.
+ * Vercel's storage integrations can add a custom prefix (e.g. UPSTASH_REDIS_REST_KV_REST_API_URL).
+ */
+export function envLookup(env: Record<string, string | undefined>, names: string[], suffixes: string[] = []): string | undefined {
+  for (const n of names) if (env[n]?.trim()) return env[n]!.trim();
+  for (const [k, v] of Object.entries(env)) {
+    if (!v?.trim() || /READ_ONLY/.test(k)) continue;
+    if (suffixes.some((s) => k.endsWith(`_${s}`))) return v.trim();
+  }
+  return undefined;
+}
+
 let cached: Store | null = null;
 export function getStore(): Store {
   if (cached) return cached;
-  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
-  const tcp = process.env.REDIS_URL;
+  const env = process.env;
+  const url = envLookup(env, ["UPSTASH_REDIS_REST_URL", "KV_REST_API_URL"], ["KV_REST_API_URL"]);
+  const token = envLookup(env, ["UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_TOKEN"], ["KV_REST_API_TOKEN"]);
+  const tcp = envLookup(env, ["REDIS_URL", "KV_URL"], ["REDIS_URL", "KV_URL"]);
   cached = url && token ? redisStore(url, token) : tcp ? tcpRedisStore(tcp) : memoryStore();
   return cached;
 }
