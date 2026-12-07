@@ -165,8 +165,9 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   if (info.status !== "complete") return;
   const s = await load();
   if (s.tabId !== tabId) return;
-  if (s.phase === "handover") await dispatch({ type: "handoverCleared" });
-  if (s.phase === "handover" || s.phase === "working") void work();
+  // A page change ends a hand-over or a question: re-read the page (unanswered questions come back from that read).
+  if (s.phase === "handover" || s.phase === "asking") await dispatch({ type: "pageChanged" });
+  if (s.phase === "handover" || s.phase === "asking" || s.phase === "working") void work();
 });
 
 chrome.action.onClicked.addListener((tab) => {

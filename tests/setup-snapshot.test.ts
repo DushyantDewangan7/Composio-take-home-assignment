@@ -7,6 +7,11 @@ beforeEach(() => {
 });
 
 describe("takeSnapshot", () => {
+  it("marks autocomplete inputs as comboboxes", () => {
+    document.body.innerHTML = `<label for="p">LinkedIn Page</label><input id="p" aria-autocomplete="list">`;
+    expect(takeSnapshot(document).elements[0].role).toBe("combobox");
+  });
+
   it("redacts secret fields so their value never leaves the page", () => {
     document.body.innerHTML = `<label for="cs">Client secret</label><input id="cs" name="client_secret" value="abc123secret">
       <input name="client_id" value="Iv1.visible">`;

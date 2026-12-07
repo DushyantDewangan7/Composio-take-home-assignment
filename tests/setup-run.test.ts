@@ -96,6 +96,35 @@ describe("run reducer", () => {
     expect(s.log.at(-1)!.detail).toMatch(/approved/i);
   });
 
+  it("turns an upload ask into a hand-over, not a question", () => {
+    const s = reduce(working(), {
+      type: "decision",
+      snap: snap([el("e1", { type: "file", label: "App logo" })]),
+      model: "m",
+      decision: decision({ ask: [{ field: "logo", label: "App logo", why: "upload" }] }),
+    });
+    expect(s.phase).toBe("handover");
+    expect(s.handover).toMatch(/App logo/);
+  });
+
+  it("leaves asking when the page changes", () => {
+    let s = reduce(working(), { type: "decision", snap: snap([]), model: "m", decision: decision({ ask: [{ field: "x", label: "X", why: "y" }] }) });
+    expect(s.phase).toBe("asking");
+    s = reduce(s, { type: "pageChanged" });
+    expect(s.phase).toBe("working");
+    expect(s.asks).toEqual([]);
+  });
+
+  it("hands over after typing into a pick-from-list field", () => {
+    const s = reduce(working(), {
+      type: "decision",
+      snap: snap([el("e1", { role: "combobox", label: "LinkedIn Page" })]),
+      model: "m",
+      decision: decision({ actions: [{ kind: "fill", id: "e1", value: "Acme", reason: "" }] }),
+    });
+    expect(s.handover).toMatch(/pick it from the list/);
+  });
+
   it("asks for a value the page needs, then carries on", () => {
     let s = reduce(working(), { type: "decision", snap: snap([]), model: "m", decision: decision({ ask: [{ field: "dataDeletionUrl", label: "Data deletion URL", why: "Meta asks" }] }) });
     expect(s.phase).toBe("asking");

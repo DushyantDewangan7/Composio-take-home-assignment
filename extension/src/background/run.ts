@@ -1,4 +1,5 @@
 import type { OAuthInfo } from "../../../lib/guide-schema";
+import { splitAsks } from "../../../lib/setup-agent/asks";
 import { classifyAction, detectHandover } from "../../../lib/setup-agent/guard";
 import { intakeFields, missingFields } from "../../../lib/setup-agent/intake";
 import { fallbackPlan } from "../../../lib/setup-agent/plan";
@@ -61,6 +62,7 @@ export type RunEvent =
   | { type: "approveAll" }
   | { type: "reject"; index: number }
   | { type: "handoverCleared" }
+  | { type: "pageChanged" }
   | { type: "askAnswered"; values: Profile }
   | { type: "stepSkipped" }
   | { type: "clientIdFound"; clientId: string }
@@ -148,6 +150,8 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
       const queue = [...s.queue];
       const pending = [...s.pending];
       const blocked: string[] = [];
+      const pickFromList: string[] = [];
+      const asks = splitAsks(d.ask, snap);
       const step = s.plan[s.stepIndex] ?? null;
       for (const a of d.actions) {
         const el = snap.elements.find((e) => e.id === a.id);
@@ -155,6 +159,8 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
         if ((a.kind === "fill" || a.kind === "select") && el && el.value === (a.value ?? "")) continue;
         const g = classifyAction(a, snap, { providerOrigin: s.providerOrigin, autoFill: s.autoFill });
         const source = a.kind === "click" || a.kind === "check" ? "page" : valueSource(a.value ?? "", s.profile, step, snap);
+        if (a.kind === "fill" && el?.role === "combobox" && g.risk !== "blocked")
+          pickFromList.push(`I typed "${a.value ?? ""}" into ${label}: pick it from the list yourself.`);
         if (g.risk === "blocked") {
           blocked.push(g.reason);
           entries.push({ at: now, url: snap.url, kind: "handover", detail: `${describe(a, label)}: ${g.reason}` });
@@ -166,11 +172,12 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
         next.clientId = d.clientId;
         entries.push({ at: now, url: snap.url, kind: "observe", detail: `Found the client ID: ${d.clientId}` });
       }
-      if (d.ask.length) {
-        next = { ...next, phase: "asking", asks: d.ask };
-        entries.push({ at: now, url: snap.url, kind: "ask", detail: d.ask.map((a) => a.label).join(", ") });
+      if (asks.typed.length) {
+        next = { ...next, phase: "asking", asks: asks.typed };
+        entries.push({ at: now, url: snap.url, kind: "ask", detail: asks.typed.map((a) => a.label).join(", ") });
         return { ...next, log: entries };
       }
+      const personOnly = [...asks.handover, ...pickFromList];
       if (d.stepDone) {
         const idx = s.stepIndex + 1;
         next = { ...next, stepIndex: idx, decisionsOnPage: 0 };
@@ -178,6 +185,7 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
         if (idx >= s.plan.length) return { ...next, phase: "verify", log: entries };
       }
       const handover =
+        (personOnly.length ? [...personOnly, ...blocked.slice(0, 1)].join(" ") : undefined) ??
         blocked[0] ??
         d.handoff?.reason ??
         (count > MAX_DECISIONS_PER_PAGE
@@ -186,7 +194,7 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
             ? `Nothing left for me to fill here. ${d.message} Move on, then press Continue.`.trim()
             : undefined);
       if (handover) {
-        entries = entries.concat(blocked.length || d.handoff ? [] : [{ at: now, url: snap.url, kind: "handover", detail: handover }]);
+        entries = entries.concat(blocked.length || (d.handoff && !personOnly.length) ? [] : [{ at: now, url: snap.url, kind: "handover", detail: handover }]);
         return { ...next, phase: "handover", handover, log: entries };
       }
       return { ...next, phase: "working", log: entries };
@@ -221,6 +229,8 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
       if (!p) return s;
       return { ...s, pending: s.pending.filter((_, i) => i !== ev.index), log: log("action", `You skipped: ${describe(p.action, p.label)}`) };
     }
+    case "pageChanged":
+      return s.phase === "asking" || s.phase === "handover" ? { ...s, phase: "working", asks: [], handover: undefined, decisionsOnPage: 0 } : s;
     case "handoverCleared":
       return { ...s, phase: "working", handover: undefined, decisionsOnPage: 0 };
     case "askAnswered":

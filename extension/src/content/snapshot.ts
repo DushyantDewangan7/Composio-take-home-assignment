@@ -78,6 +78,14 @@ function idCounter(doc: Document): () => string {
   return () => `e${++n}`;
 }
 
+/** The element's role; inputs that suggest options as you type count as comboboxes (you pick from their list). */
+function roleOf(el: Element): string {
+  const role = el.getAttribute("role");
+  if (role) return role;
+  const auto = (el.getAttribute("aria-autocomplete") ?? "").toLowerCase();
+  return auto === "list" || auto === "both" || (el.tagName.toLowerCase() === "input" && el.hasAttribute("list")) ? "combobox" : "";
+}
+
 export function takeSnapshot(doc: Document, maxChars = 12000): Snapshot {
   const url = doc.location?.href ?? "";
   let origin = "";
@@ -120,7 +128,7 @@ export function takeSnapshot(doc: Document, maxChars = 12000): Snapshot {
       id,
       tag,
       type,
-      role: el.getAttribute("role") ?? "",
+      role: roleOf(el),
       label,
       nearText: label ? "" : nearTextOf(el),
       required: el.hasAttribute("required") || el.getAttribute("aria-required") === "true",
