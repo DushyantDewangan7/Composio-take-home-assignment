@@ -12,7 +12,7 @@ import { checkQuotes, composeGuide, composePartialGuide } from "./compose";
 import { msg } from "./errors";
 import { pickOfficialDomain, pickUrls } from "./pick";
 import { readTrimmed, verifyVideos } from "./read";
-import { SearchError, searchQueries, tavilySearch } from "./search";
+import { SearchError, searchQueries, webSearch } from "./search";
 import { domainVerified, STEP_NAMES, type ErrorCode, type JobState, type Page, type StepName } from "./types";
 import { buildPrompt, parseDraft, SYSTEM_PROMPT, thinDraftReason, type Draft } from "./write";
 
@@ -262,8 +262,8 @@ const STEPS: Record<StepName, (job: JobState) => Promise<Outcome>> = {
     const name = job.app!.name;
     const queries = searchQueries(name);
     const settled = await Promise.allSettled([
-      ...queries.map((q) => tavilySearch(q)),
-      tavilySearch(`${name} OAuth app setup tutorial`, { includeDomains: ["youtube.com"], maxResults: 6 }),
+      ...queries.map((q) => webSearch(q)),
+      webSearch(`${name} OAuth app setup tutorial`, { includeDomains: ["youtube.com"], maxResults: 6 }),
     ]);
     const docs = settled.slice(0, queries.length);
     const ok = docs.filter((r) => r.status === "fulfilled");
