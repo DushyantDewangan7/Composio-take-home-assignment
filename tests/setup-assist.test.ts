@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const gen = vi.fn();
 vi.mock("@/lib/llm", () => ({
   generateJson: (...a: unknown[]) => gen(...a),
-  assistChain: () => ["m1", "groq:m2", "openrouter:m3"],
+  assistChain: () => ["m1", "groq:m2", "openrouter:m3", "m4", "groq:m5"],
   hasAnyModelKey: () => true,
 }));
 vi.mock("@/lib/budget", () => ({ checkIpLimit: async () => ({ ok: true, limit: 60, resetAt: new Date() }) }));
@@ -47,6 +47,25 @@ describe("POST /api/assist", () => {
     gen.mockResolvedValueOnce(ok({ message: "ok", actions: [] }, "groq:m2"));
     const j = (await (await post({ kind: "decide", input })).json()) as { model: string };
     expect(j.model).toBe("groq:m2");
+  });
+
+  it("keeps going past the third model when the first three are busy", async () => {
+    gen.mockResolvedValueOnce({ ok: false, kind: "overloaded", status: 503, message: "busy", ms: 1, model: "m1" });
+    gen.mockResolvedValueOnce({ ok: false, kind: "timeout", message: "slow", ms: 1, model: "groq:m2" });
+    gen.mockResolvedValueOnce({ ok: false, kind: "rate", message: "429", ms: 1, model: "openrouter:m3" });
+    gen.mockResolvedValueOnce(ok({ message: "ok", actions: [] }, "m4"));
+    const j = await (await post({ kind: "decide", input })).json();
+    expect(j.model).toBe("m4");
+  });
+
+  it("names what went wrong when no model answers, instead of always blaming quotas", async () => {
+    gen.mockResolvedValue({ ok: false, kind: "overloaded", status: 503, message: "busy", ms: 1, model: "x" });
+    const res = await post({ kind: "decide", input });
+    const j = await res.json();
+    expect(res.status).toBe(503);
+    expect(j.error).toMatch(/busy/);
+    expect(j.error).not.toMatch(/quotas are used up/);
+    expect(j.tried).toHaveLength(5);
   });
 
   it("says plainly when every free quota is used up", async () => {

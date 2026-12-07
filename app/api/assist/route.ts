@@ -12,9 +12,12 @@ import { Snapshot } from "@/lib/setup-agent/types";
  */
 export const maxDuration = 60;
 
+const KIND_WORDS: Record<string, string> = { "no-key": "no key", rate: "out of quota", overloaded: "busy", timeout: "too slow", error: "errors", network: "unreachable" };
+
 /** A page decision is small: a healthy model answers in a few seconds, so a stuck one is dropped quickly. */
 const PER_MODEL_TIMEOUT_MS = 15_000;
-const MAX_MODELS = 3;
+/** Every model in the chain may be tried (Gemini, then Groq, then OpenRouter), within this much of the 60 s limit. */
+const TIME_BUDGET_MS = 50_000;
 const PER_10_MIN = 60;
 
 const PlanStepIn = z.object({
@@ -52,8 +55,12 @@ export const POST = cors(async (req: Request) => {
   const prompt = buildDecidePrompt(input);
   let retryInSec = 60;
   const tried: string[] = [];
-  for (const model of assistChain().slice(0, MAX_MODELS)) {
-    const res = await generateJson({ model, system: DECIDE_SYSTEM, prompt, timeoutMs: PER_MODEL_TIMEOUT_MS });
+  const kinds = new Set<string>();
+  const started = Date.now();
+  for (const model of assistChain()) {
+    const left = TIME_BUDGET_MS - (Date.now() - started);
+    if (left < 3_000) break;
+    const res = await generateJson({ model, system: DECIDE_SYSTEM, prompt, timeoutMs: Math.min(PER_MODEL_TIMEOUT_MS, left) });
     if (res.ok) {
       const decision = parseDecision(res.text, input.snapshot);
       if (decision.handoff?.reason.includes("couldn't be read")) {
@@ -63,12 +70,17 @@ export const POST = cors(async (req: Request) => {
       return NextResponse.json({ decision, model });
     }
     tried.push(`${model}: ${res.kind}`);
+    kinds.add(res.kind);
     if (res.retryAfterSec) retryInSec = Math.max(retryInSec, res.retryAfterSec);
   }
   if (tried.length === 0) return NextResponse.json({ error: "No model key is set on this deployment." }, { status: 503 });
   return NextResponse.json(
     {
-      error: `All free model quotas are used up right now. Try again in about ${Math.ceil(retryInSec / 60)} minutes.`,
+      error: `${
+        kinds.size === 1 && kinds.has("rate")
+          ? "All free model quotas are used up right now."
+          : `No free model answered right now (${[...kinds].map((k) => KIND_WORDS[k] ?? k).join(", ")}).`
+      } Try again in about ${Math.ceil(retryInSec / 60)} minute${Math.ceil(retryInSec / 60) === 1 ? "" : "s"}.`,
       retryInSec,
       tried,
     },

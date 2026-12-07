@@ -126,7 +126,7 @@ async function work(): Promise<void> {
       const { snap } = await toContent<{ snap: Snapshot }>(tabId, { type: "snapshot" });
       s = await dispatch({ type: "snapshot", runId, snap });
       if (s.phase !== "working") break;
-      const { site } = await settings();
+      const site = s.site ?? (await settings()).site;
       try {
         const done = s.log.filter((l) => l.kind === "action" && l.result === "ok").map((l) => l.detail).slice(-15);
         const r = await assist(site, { app: s.app, step: s.plan[s.stepIndex] ?? null, profile: s.profile, snapshot: snap, done });
@@ -243,7 +243,7 @@ chrome.runtime.onMessage.addListener((msg: PanelMsg, sender, reply) => {
       // The prepared guide (if any) travels in this message; it must not prefill a later run.
       await chrome.storage.session.remove("prepared");
       const { autoFill } = await settings();
-      await dispatch({ type: "reset", app: msg.app, providerOrigin: msg.providerOrigin, tabId: msg.tabId, autoFill });
+      await dispatch({ type: "reset", app: msg.app, providerOrigin: msg.providerOrigin, tabId: msg.tabId, autoFill, site: msg.site });
       void plan(msg);
     } else if (msg.type === "event") {
       await dispatch(msg.ev);

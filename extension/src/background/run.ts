@@ -22,6 +22,8 @@ export interface Pending {
 export interface RunState {
   /** Bumped whenever a run is replaced; async work tags its events with the id it started under. */
   runId: number;
+  /** The site a run started from (a guide page's button); its guide and model calls come from there. Unset: Settings' site. */
+  site?: string;
   phase: Phase;
   app: string;
   providerOrigin: string;
@@ -52,7 +54,7 @@ export interface RunState {
 }
 
 export type RunEvent =
-  | { type: "reset"; app: string; providerOrigin: string; tabId: number | null; autoFill: boolean }
+  | { type: "reset"; app: string; providerOrigin: string; tabId: number | null; autoFill: boolean; site?: string }
   | { type: "planProgress"; note: string; runId?: number }
   | { type: "planReady"; runId?: number; plan: PlanStep[]; fields: IntakeField[]; useCaseId?: string; guideId?: string; oauth: OAuthInfo | null; scopes: string[] }
   | { type: "planFailed"; reason: string; runId?: number }
@@ -112,7 +114,7 @@ export function reduce(s: RunState, ev: RunEvent, now: string = new Date().toISO
 
   switch (ev.type) {
     case "reset":
-      return { ...initialState(), runId: s.runId + 1, profile: s.profile, app: ev.app, providerOrigin: ev.providerOrigin, tabId: ev.tabId, autoFill: ev.autoFill, phase: "planning" };
+      return { ...initialState(), runId: s.runId + 1, site: ev.site, profile: s.profile, app: ev.app, providerOrigin: ev.providerOrigin, tabId: ev.tabId, autoFill: ev.autoFill, phase: "planning" };
     case "planProgress":
       return { ...s, planningNote: ev.note };
     case "planReady": {

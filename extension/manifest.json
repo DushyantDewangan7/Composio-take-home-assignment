@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OAuth Setup Agent",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Fills in a provider's OAuth app setup with your details and stops whenever a person has to act.",
   "action": {
     "default_title": "OAuth Setup Agent"

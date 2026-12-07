@@ -144,6 +144,12 @@ describe("run reducer", () => {
     expect(s).toBe(next);
   });
 
+  it("remembers which site a run started from, so its model calls go there too", () => {
+    const s = reduce(initialState(), { type: "reset", app: "Airtable", providerOrigin: "https://airtable.com", tabId: 1, autoFill: false, site: "http://localhost:3000" });
+    expect(s.site).toBe("http://localhost:3000");
+    expect(reduce(s, { type: "reset", app: "X", providerOrigin: "https://x.com", tabId: 1, autoFill: false }).site).toBeUndefined();
+  });
+
   it("ignores a plan when no run is planning", () => {
     const s0 = initialState();
     expect(reduce(s0, { type: "planReady", plan: [step("x")], fields: [], oauth: null, scopes: [] })).toBe(s0);
