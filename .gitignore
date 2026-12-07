@@ -18,3 +18,4 @@ notes/
 
 # Page cache for scripts
 .cache/
+.superpowers/

@@ -71,7 +71,7 @@ export const msg = {
     `Today's free AI quota for this demo is used up. It resets at midnight Pacific time, in about ${hours} h. Library guides and guides built earlier still work.`,
 
   noModelKey: () =>
-    `Live writing is switched off on this deployment (no Gemini key). Below is a partial guide built from the sources the agent found.`,
+    `Live writing is switched off on this deployment (no model key: set GEMINI_API_KEY, GROQ_API_KEY or OPENROUTER_API_KEY). Below is a partial guide built from the sources the agent found.`,
 
   ipLimit: (limit: number, resetAt: Date) =>
     `You started ${limit} live guides in 10 minutes from this network. Try again after ${resetAt.toISOString().slice(11, 16)} UTC, or open a library guide.`,

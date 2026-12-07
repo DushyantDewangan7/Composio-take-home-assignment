@@ -1,0 +1,113 @@
+/**
+ * One entry point for every model call: Gemini first, then Groq, then OpenRouter's free models.
+ * A model reference is a bare Gemini model name ("gemini-3.5-flash") or "groq:<id>" / "openrouter:<id>".
+ * One attempt per call, never a retry inside: the caller walks modelChain() on 429, 503 or timeout.
+ */
+import { generateJson as geminiGenerate, geminiModels, MAX_OUTPUT_TOKENS, type GeminiResult } from "./gemini";
+
+export type ModelRef = string;
+export type ModelResult = GeminiResult;
+
+const COMPAT: Record<"groq" | "openrouter", { url: string; keyEnv: string; modelsEnv: string; defaults: string }> = {
+  groq: {
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    keyEnv: "GROQ_API_KEY",
+    modelsEnv: "GROQ_MODELS",
+    defaults: "llama-3.3-70b-versatile",
+  },
+  openrouter: {
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    keyEnv: "OPENROUTER_API_KEY",
+    modelsEnv: "OPENROUTER_MODELS",
+    defaults: "meta-llama/llama-3.3-70b-instruct:free",
+  },
+};
+
+const list = (s: string) =>
+  s
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+
+export function modelChain(): ModelRef[] {
+  const out: ModelRef[] = process.env.GEMINI_API_KEY ? geminiModels() : [];
+  for (const p of ["groq", "openrouter"] as const) {
+    const c = COMPAT[p];
+    if (process.env[c.keyEnv]) out.push(...list(process.env[c.modelsEnv] ?? c.defaults).map((m) => `${p}:${m}`));
+  }
+  return out;
+}
+
+export function hasAnyModelKey(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY);
+}
+
+export function siteUrl(): string {
+  return process.env.SITE_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+}
+
+export async function generateJson(args: { model: ModelRef; system: string; prompt: string; timeoutMs: number }): Promise<ModelResult> {
+  const m = /^(groq|openrouter):(.+)$/.exec(args.model);
+  if (!m) return geminiGenerate(args);
+  const provider = m[1] as "groq" | "openrouter";
+  const c = COMPAT[provider];
+  const model = args.model;
+  const key = process.env[c.keyEnv];
+  if (!key) return { ok: false, kind: "no-key", message: `${c.keyEnv} is not set`, ms: 0, model };
+  const headers: Record<string, string> = { "Content-Type": "application/json", Authorization: `Bearer ${key}` };
+  if (provider === "openrouter") {
+    headers["HTTP-Referer"] = siteUrl();
+    headers["X-Title"] = "OAuth Launch Check";
+  }
+  const t0 = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(c.url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: m[2],
+        messages: [
+          { role: "system", content: args.system },
+          { role: "user", content: args.prompt },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.2,
+        max_tokens: Math.min(MAX_OUTPUT_TOKENS, 8000),
+      }),
+      signal: AbortSignal.timeout(args.timeoutMs),
+    });
+  } catch (e) {
+    const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    return {
+      ok: false,
+      kind: timeout ? "timeout" : "error",
+      message: timeout ? `no answer within ${Math.round(args.timeoutMs / 1000)} s` : "network error",
+      ms: Date.now() - t0,
+      model,
+    };
+  }
+  const ms = Date.now() - t0;
+  const bodyText = await res.text();
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      message = (JSON.parse(bodyText) as { error?: { message?: string } }).error?.message?.slice(0, 300) ?? message;
+    } catch {
+      /* not JSON */
+    }
+    const retry = Number(res.headers.get("retry-after"));
+    const kind = res.status === 429 ? "rate" : res.status >= 500 ? "overloaded" : "error";
+    return { ok: false, kind, status: res.status, retryAfterSec: Number.isFinite(retry) && retry > 0 ? retry : undefined, message, ms, model };
+  }
+  try {
+    const j = JSON.parse(bodyText) as { choices?: { message?: { content?: string }; finish_reason?: string }[] };
+    const choice = j.choices?.[0];
+    const text = choice?.message?.content ?? "";
+    if (!text) return { ok: false, kind: "error", message: `empty answer (finish reason: ${choice?.finish_reason ?? "none"})`, ms, model };
+    const finishReason = choice?.finish_reason === "length" ? "MAX_TOKENS" : choice?.finish_reason === "stop" ? "STOP" : choice?.finish_reason;
+    return { ok: true, text, ms, model, finishReason };
+  } catch {
+    return { ok: false, kind: "error", message: "answer was not JSON", ms, model };
+  }
+}

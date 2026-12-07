@@ -27,7 +27,8 @@ export type GeminiResult =
 /** Output limit per call. On thinking models, thinking tokens count toward it too. */
 export const MAX_OUTPUT_TOKENS = 12000;
 
-export function modelChain(): string[] {
+/** Gemini models in fallback order (lib/llm.ts adds Groq and OpenRouter after them). */
+export function geminiModels(): string[] {
   return (process.env.GEMINI_MODELS ?? "gemini-3.8-flash,gemini-3.5-flash,gemini-3.5-flash-lite")
     .split(",")
     .map((m) => m.trim())

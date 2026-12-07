@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Access, Guide, WhoConnects } from "../guide-schema";
-import { generateJson, MAX_OUTPUT_TOKENS, modelChain } from "../gemini";
+import { MAX_OUTPUT_TOKENS } from "../gemini";
+import { generateJson, hasAnyModelKey, modelChain } from "../llm";
 import { hoursUntilPacificMidnight, takeModelAttempt } from "../budget";
 import { parseAppInput, registrableDomain, slugify } from "../match";
 import { isPublicHostname } from "../reader";
@@ -354,7 +355,7 @@ const STEPS: Record<StepName, (job: JobState) => Promise<Outcome>> = {
   },
 
   async write(job) {
-    if (!process.env.GEMINI_API_KEY) throw new StepFail("NO_MODEL_KEY", msg.noModelKey(), true);
+    if (!hasAnyModelKey()) throw new StepFail("NO_MODEL_KEY", msg.noModelKey(), true);
     const models = modelChain();
     if (job.attempts.length >= MAX_MODEL_ATTEMPTS || job.modelIndex >= models.length) {
       const last = job.attempts[job.attempts.length - 1]?.result ?? "no attempt";
