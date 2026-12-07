@@ -52,6 +52,7 @@ import { AppLogo } from "./AppLogo";
 import { CodeSection } from "./CodeSection";
 import { CopyButton } from "./CopyButton";
 import { SetupAgentBox } from "./SetupAgentBox";
+import { consoleUrlFor } from "@/lib/setup-agent/console";
 import { VideoFacade } from "./VideoFacade";
 import {
   ACTOR,
@@ -447,7 +448,7 @@ export async function GuideView({ guide, ucId, from }: { guide: Guide; ucId?: st
 
             <Tiles h={h} />
 
-            <SetupAgentBox appName={guide.app.name} guideId={guide.id} />
+            <SetupAgentBox appName={guide.app.name} guideId={guide.id} useCaseId={h.useCase.id} consoleUrl={consoleUrlFor(guide)} />
 
             <section className="route" aria-labelledby="route-h">
               <h3 className="sub-h" id="route-h">

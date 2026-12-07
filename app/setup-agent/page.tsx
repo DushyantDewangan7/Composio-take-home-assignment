@@ -13,7 +13,7 @@ export default async function SetupAgent({ searchParams }: { searchParams: Promi
       <p className="lede" style={{ marginTop: 10 }}>
         A Chrome side-panel agent that sets up a provider&rsquo;s OAuth app with you: it asks for your details once, fills them into the developer
         console, and stops whenever a person has to act.
-        {app ? <> Install it, then open {app}&rsquo;s developer console and press the agent&rsquo;s icon.</> : null}
+        {app ? <> Install it, then go back to the guide and press Set this up with the agent.</> : null}
       </p>
 
       <h2>
@@ -54,7 +54,10 @@ export default async function SetupAgent({ searchParams }: { searchParams: Promi
           Open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong> (top right), click <strong>Load unpacked</strong> and pick the
           unzipped <code>oauth-setup-agent</code> folder.
         </li>
-        <li>Pin the extension, open the provider&rsquo;s developer console, and click the icon to open the side panel.</li>
+        <li>
+          Pin the extension. Then come back to the guide and press <strong>Set this up with the agent</strong>, or open the console yourself and click
+          the icon.
+        </li>
       </ol>
 
       <h2>
