@@ -76,6 +76,17 @@ export type RunEvent =
 /** After this many model answers on one page without moving on, the agent hands over instead of looping. */
 export const MAX_DECISIONS_PER_PAGE = 3;
 
+/**
+ * What the agent loop does after a model answer: run approved changes, read the page again (a step finished and
+ * the next one starts on this page), or stop until the person acts. Never "stop" while the panel shows "working":
+ * nothing would wake the loop up on a page that doesn't change. MAX_DECISIONS_PER_PAGE bounds the re-reads.
+ */
+export function afterDecision(s: RunState): "act" | "observe" | "stop" {
+  if (s.queue.length) return "act";
+  if (s.phase === "working" && !s.pending.length) return "observe";
+  return "stop";
+}
+
 export function initialState(): RunState {
   return {
     runId: 0,

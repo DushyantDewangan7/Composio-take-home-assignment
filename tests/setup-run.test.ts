@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialState, reduce, type RunState } from "../extension/src/background/run";
+import { afterDecision, initialState, reduce, type RunState } from "../extension/src/background/run";
 import { intakeFields } from "../lib/setup-agent/intake";
 import type { Decision, ElementInfo, PlanStep, Snapshot } from "../lib/setup-agent/types";
 
@@ -148,6 +148,20 @@ describe("run reducer", () => {
     const s = reduce(initialState(), { type: "reset", app: "Airtable", providerOrigin: "https://airtable.com", tabId: 1, autoFill: false, site: "http://localhost:3000" });
     expect(s.site).toBe("http://localhost:3000");
     expect(reduce(s, { type: "reset", app: "X", providerOrigin: "https://x.com", tabId: 1, autoFill: false }).site).toBeUndefined();
+  });
+
+  it("reads the page again after finishing a step with nothing to fill, instead of stopping while 'working'", () => {
+    const s = reduce(working(), { type: "decision", snap: snap([]), model: "m", decision: decision({ stepDone: true, message: "I am viewing the OAuth2 page" }) });
+    expect(s.phase).toBe("working");
+    expect(s.queue).toEqual([]);
+    expect(afterDecision(s)).toBe("observe");
+  });
+
+  it("runs queued fills, waits for approvals, and stops for hand-overs", () => {
+    const w = working();
+    expect(afterDecision({ ...w, queue: [{ kind: "fill", id: "e1", value: "x", reason: "" }] })).toBe("act");
+    expect(afterDecision({ ...w, pending: [{ action: { kind: "click", id: "e1", reason: "" }, risk: "confirm", source: "page", label: "Next" }] })).toBe("stop");
+    expect(afterDecision({ ...w, phase: "handover" })).toBe("stop");
   });
 
   it("ignores a plan when no run is planning", () => {

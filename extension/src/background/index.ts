@@ -4,7 +4,7 @@ import { buildAuthorizeUrl, classifyAuthorizeResult } from "../../../lib/setup-a
 import type { Action, Profile, Snapshot } from "../../../lib/setup-agent/types";
 import { assist, DEFAULT_SITE, getGuide, pollJob, startPlan } from "./api";
 import { injectSiteHelper, parseSiteStart } from "./site";
-import { initialState, reduce, type RunEvent, type RunState } from "./run";
+import { afterDecision, initialState, reduce, type RunEvent, type RunState } from "./run";
 
 /**
  * The service worker: holds the run, talks to the site and to the content script.
@@ -142,7 +142,7 @@ async function work(): Promise<void> {
         });
         break;
       }
-      if (s.runId !== runId || !s.queue.length) break;
+      if (s.runId !== runId || afterDecision(s) === "stop") break;
     }
   } catch (e) {
     await dispatch({ type: "fail", error: (e as Error).message });
