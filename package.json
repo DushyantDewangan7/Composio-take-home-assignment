@@ -11,7 +11,8 @@
     "test": "vitest run",
     "check:guide": "tsx scripts/check-guide.ts",
     "verify:library": "tsx scripts/verify-library.ts",
-    "agent": "tsx scripts/run-agent.ts"
+    "agent": "tsx scripts/run-agent.ts",
+    "ext:build": "node extension/build.mjs"
   },
   "engines": {
     "node": ">=20.9"

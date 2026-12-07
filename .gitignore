@@ -19,3 +19,4 @@ notes/
 # Page cache for scripts
 .cache/
 .superpowers/
+extension/dist/

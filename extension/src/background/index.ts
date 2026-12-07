@@ -1,0 +1,208 @@
+import { pickUseCase, planFromGuide } from "../../../lib/setup-agent/plan";
+import { intakeFields } from "../../../lib/setup-agent/intake";
+import { buildAuthorizeUrl, classifyAuthorizeResult } from "../../../lib/setup-agent/verify";
+import type { Action, Profile, Snapshot } from "../../../lib/setup-agent/types";
+import { assist, DEFAULT_SITE, getGuide, pollJob, startPlan } from "./api";
+import { initialState, reduce, type RunEvent, type RunState } from "./run";
+
+/**
+ * The service worker: holds the run, talks to the site and to the content script.
+ * Every change goes through reduce() and is saved to chrome.storage.session at once.
+ */
+
+export interface Settings {
+  site: string;
+  autoFill: boolean;
+  noticeAccepted: boolean;
+}
+const DEFAULT_SETTINGS: Settings = { site: DEFAULT_SITE, autoFill: false, noticeAccepted: false };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let state: RunState | null = null;
+let looping = false;
+
+async function load(): Promise<RunState> {
+  if (state) return state;
+  const s = (await chrome.storage.session.get("run")).run as RunState | undefined;
+  const profile = ((await chrome.storage.local.get("profile")).profile as Profile | undefined) ?? {};
+  state = s ?? { ...initialState(), profile };
+  return state;
+}
+
+export async function settings(): Promise<Settings> {
+  return { ...DEFAULT_SETTINGS, ...((await chrome.storage.local.get("settings")).settings as Partial<Settings> | undefined) };
+}
+
+async function dispatch(ev: RunEvent): Promise<RunState> {
+  const next = reduce(await load(), ev);
+  state = next;
+  await chrome.storage.session.set({ run: next });
+  if (ev.type === "intakeSaved" || ev.type === "askAnswered") await chrome.storage.local.set({ profile: next.profile });
+  return next;
+}
+
+async function inject(tabId: number): Promise<void> {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+}
+
+async function toContent<T>(tabId: number, msg: unknown): Promise<T> {
+  await inject(tabId);
+  const r = (await chrome.tabs.sendMessage(tabId, msg)) as { ok: boolean; error?: string } & T;
+  if (!r?.ok) throw new Error(r?.error ?? "The page didn't answer.");
+  return r;
+}
+
+async function plan(input: { app: string; whoConnects: "team" | "customers"; access: "read" | "write" | "readwrite"; task: string }) {
+  const { site } = await settings();
+  try {
+    const start = await startPlan(site, { input: input.app, ...input });
+    let guideId: string;
+    let useCaseId: string | undefined;
+    if (start.kind === "job") {
+      await dispatch({ type: "planProgress", note: "No checked guide for this app: the live agent is writing one (about 2 minutes)." });
+      guideId = await pollJob(site, start.jobId, (note) => void dispatch({ type: "planProgress", note }));
+    } else {
+      guideId = start.guideId;
+      useCaseId = start.useCaseId;
+    }
+    const guide = await getGuide(site, guideId);
+    const p = planFromGuide(guide, useCaseId);
+    await dispatch({
+      type: "planReady",
+      plan: p.steps,
+      fields: intakeFields(guide, p.useCaseId),
+      useCaseId: p.useCaseId,
+      guideId,
+      oauth: guide.oauth ?? null,
+      scopes: pickUseCase(guide, p.useCaseId).scopes.map((s) => s.name),
+    });
+  } catch (e) {
+    await dispatch({ type: "planFailed", reason: (e as Error).message });
+  }
+  void work();
+}
+
+/** The agent loop: observe → (hand over?) → decide → apply safe changes → observe again. */
+async function work(): Promise<void> {
+  if (looping) return;
+  looping = true;
+  try {
+    for (let guard = 0; guard < 20; guard++) {
+      let s = await load();
+      const tabId = s.tabId;
+      if (tabId == null) break;
+      // Approved actions run in any phase: the person may approve while the agent waits.
+      while (s.queue.length) {
+        const a: Action = s.queue[0];
+        let result = { ok: false, detail: "page not reachable" };
+        try {
+          result = (await toContent<{ result: { ok: boolean; detail: string } }>(tabId, { type: "act", action: a })).result;
+        } catch (e) {
+          result = { ok: false, detail: (e as Error).message };
+        }
+        s = await dispatch({ type: "actionResult", id: a.id, ...result });
+        await sleep(a.kind === "click" ? 1500 : 150);
+      }
+      if (s.phase !== "working" || s.pending.length) break;
+      const { snap } = await toContent<{ snap: Snapshot }>(tabId, { type: "snapshot" });
+      s = await dispatch({ type: "snapshot", snap });
+      if (s.phase !== "working") break;
+      const { site } = await settings();
+      try {
+        const done = s.log.filter((l) => l.kind === "action" && l.result === "ok").map((l) => l.detail).slice(-15);
+        const r = await assist(site, { app: s.app, step: s.plan[s.stepIndex] ?? null, profile: s.profile, snapshot: snap, done });
+        s = await dispatch({ type: "decision", decision: r.decision, snap, model: r.model });
+      } catch (e) {
+        const err = e as Error & { retryInSec?: number };
+        s = await dispatch({
+          type: "decision",
+          snap,
+          model: "",
+          decision: { message: "", actions: [], ask: [], handoff: { reason: err.message }, stepDone: false, clientId: null },
+        });
+        break;
+      }
+      if (!s.queue.length) break;
+    }
+  } catch (e) {
+    await dispatch({ type: "fail", error: (e as Error).message });
+  } finally {
+    looping = false;
+  }
+}
+
+async function verify(): Promise<void> {
+  const s = await load();
+  const redirect = Array.isArray(s.profile.redirectUris) ? s.profile.redirectUris[0] : String(s.profile.redirectUris ?? "");
+  if (!s.oauth || !s.clientId || !redirect) {
+    await dispatch({ type: "verifyResult", result: "skipped", reason: "No authorize URL, client ID or redirect URI to check with." });
+    return;
+  }
+  const scopes = Array.isArray(s.profile.scopes) ? s.profile.scopes : s.scopes;
+  const url = buildAuthorizeUrl(s.oauth, s.clientId, redirect, scopes);
+  const tab = await chrome.tabs.create({ url, active: true });
+  await new Promise<void>((resolve) => {
+    const onUpd = (id: number, info: chrome.tabs.OnUpdatedInfo) => {
+      if (id === tab.id && info.status === "complete") {
+        chrome.tabs.onUpdated.removeListener(onUpd);
+        resolve();
+      }
+    };
+    chrome.tabs.onUpdated.addListener(onUpd);
+  });
+  await sleep(1500);
+  try {
+    const { snap } = await toContent<{ snap: Snapshot }>(tab.id!, { type: "snapshot" });
+    const r = classifyAuthorizeResult(snap);
+    await dispatch({ type: "verifyResult", ...r });
+  } catch (e) {
+    await dispatch({ type: "verifyResult", result: "unclear", reason: `Couldn't read the provider's page (${(e as Error).message}). Look at the new tab.` });
+  }
+}
+
+// When the person finishes a hand-over (signs in, moves page), the tab reloads: carry on.
+chrome.tabs.onUpdated.addListener(async (tabId, info) => {
+  if (info.status !== "complete") return;
+  const s = await load();
+  if (s.tabId !== tabId) return;
+  if (s.phase === "handover") await dispatch({ type: "handoverCleared" });
+  if (s.phase === "handover" || s.phase === "working") void work();
+});
+
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.windowId != null) void chrome.sidePanel.open({ windowId: tab.windowId });
+});
+chrome.runtime.onInstalled.addListener(() => {
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+});
+
+type PanelMsg =
+  | { type: "start"; app: string; tabId: number; providerOrigin: string; whoConnects: "team" | "customers"; access: "read" | "write" | "readwrite"; task: string }
+  | { type: "event"; ev: RunEvent }
+  | { type: "verify" }
+  | { type: "continue" }
+  | { type: "newRun" };
+
+chrome.runtime.onMessage.addListener((msg: PanelMsg, _sender, reply) => {
+  (async () => {
+    if (msg.type === "start") {
+      const { autoFill } = await settings();
+      await dispatch({ type: "reset", app: msg.app, providerOrigin: msg.providerOrigin, tabId: msg.tabId, autoFill });
+      void plan(msg);
+    } else if (msg.type === "event") {
+      await dispatch(msg.ev);
+      void work();
+    } else if (msg.type === "continue") {
+      await dispatch({ type: "handoverCleared" });
+      void work();
+    } else if (msg.type === "verify") {
+      void verify();
+    } else if (msg.type === "newRun") {
+      const profile = (await load()).profile;
+      state = { ...initialState(), profile };
+      await chrome.storage.session.set({ run: state });
+    }
+    reply({ ok: true });
+  })();
+  return true;
+});
