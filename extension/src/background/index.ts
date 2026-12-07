@@ -165,6 +165,12 @@ async function verify(): Promise<void> {
   try {
     const { snap } = await toContent<{ snap: Snapshot }>(tab.id!, { type: "snapshot" });
     const r = classifyAuthorizeResult(snap);
+    // A clear answer means nothing is left to see: close the tab so nobody approves the app by accident,
+    // and go back to the console. An unclear answer keeps the tab open for the person to look at.
+    if (r.result !== "unclear") {
+      await chrome.tabs.remove(tab.id!).catch(() => {});
+      if (s.tabId != null) await chrome.tabs.update(s.tabId, { active: true }).catch(() => {});
+    }
     await dispatch({ type: "verifyResult", ...r });
   } catch (e) {
     await dispatch({ type: "verifyResult", result: "unclear", reason: `Couldn't read the provider's page (${(e as Error).message}). Look at the new tab.` });

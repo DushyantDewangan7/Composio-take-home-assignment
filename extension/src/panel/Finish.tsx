@@ -59,7 +59,7 @@ export function Finish({ run }: { run: RunState }) {
         <h2 className="h2">Check my app</h2>
         <p className="hint">
           {run.oauth
-            ? "Opens the provider's authorize URL with your client ID and redirect URI, and reads the answer. It doesn't approve anything."
+            ? "Opens the provider's authorize URL with your client ID and redirect URI, reads the answer and closes the tab. It never approves anything, and you don't need to either."
             : "This app's guide has no authorize URL, so I can't check it automatically."}
         </p>
         {v ? (

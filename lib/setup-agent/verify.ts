@@ -16,6 +16,8 @@ export function buildAuthorizeUrl(o: OAuthInfo, clientId: string, redirectUri: s
 
 const FAIL_RE =
   /invalid_client|invalid client|client[^.]{0,40}not (be )?found|unknown client|redirect_uri|redirect uri[^.]{0,60}(mismatch|not (registered|allowed|match|valid))|redirect[^.]{0,30}mismatch|invalid_scope|invalid scope|invalid_request/i;
+/** The worker closes the check tab after a pass or a fail, so nobody approves the app by accident. */
+const CLOSED = "I closed that tab without approving anything.";
 const CONSENT_RE = /\b(allow|authorize|authorise|continue|accept|approve|grant)\b/i;
 
 export function classifyAuthorizeResult(snap: Snapshot): { result: "pass" | "fail" | "unclear"; reason: string } {
@@ -23,11 +25,12 @@ export function classifyAuthorizeResult(snap: Snapshot): { result: "pass" | "fai
   const m = FAIL_RE.exec(text);
   if (m) {
     const at = Math.max(0, m.index - 80);
-    return { result: "fail", reason: `The provider rejected the request: "…${text.slice(at, m.index + 160).trim()}…"` };
+    return { result: "fail", reason: `The provider rejected the request: "…${text.slice(at, m.index + 160).trim()}…" ${CLOSED}` };
   }
-  if (snap.signals.signIn || snap.signals.password)
-    return { result: "pass", reason: "The provider showed its sign-in screen for your app, so the client ID and redirect URI were accepted." };
+  // Consent first: a signed-in person's consent page can still carry sign-in links or wording.
   if (snap.elements.some((e) => (e.tag === "button" || e.role === "button" || e.type === "submit") && CONSENT_RE.test(e.label)))
-    return { result: "pass", reason: "The provider showed its consent screen for your app, so the client ID and redirect URI were accepted." };
+    return { result: "pass", reason: `The provider showed its consent screen for your app, so the client ID and redirect URI were accepted. ${CLOSED}` };
+  if (snap.signals.signIn || snap.signals.password)
+    return { result: "pass", reason: `The provider showed its sign-in screen for your app, so the client ID and redirect URI were accepted. ${CLOSED}` };
   return { result: "unclear", reason: "No error and no consent screen yet. Look at the tab: an error names the problem; a consent screen means it works." };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLibraryGuide } from "../data/guides";
+import { getLibraryGuide, LIBRARY } from "../data/guides";
 import { intakeFields, missingFields } from "../lib/setup-agent/intake";
 import { fallbackPlan, planFromGuide } from "../lib/setup-agent/plan";
 
@@ -43,12 +43,12 @@ describe("missingFields", () => {
 });
 
 describe("planFromGuide", () => {
-  it("follows the default path's steps in order", () => {
+  it("follows the default path's provider steps in order", () => {
     const g = getLibraryGuide("github")!;
-    const p = planFromGuide(g);
-    expect(p.useCaseId).toBe("act-as-user");
-    expect(p.steps.map((s) => s.id)).toEqual(["start-auth-config", "create-oauth-app", "finish-auth-config", "connect-test-user"]);
-    expect(p.steps.every((s) => s.who === "you")).toBe(true);
+    expect(planFromGuide(g).useCaseId).toBe("act-as-user");
+    const p = planFromGuide(g, "bot-on-selected-repos");
+    expect(p.steps.map((s) => s.id)).toEqual(["register-github-app", "share-install-link"]);
+    expect(p.steps.map((s) => s.who)).toEqual(["you", "agent"]);
   });
   it("uses the path you ask for and its scopes", () => {
     const p = planFromGuide(getLibraryGuide("gmail")!, "read-for-customers");
@@ -62,5 +62,25 @@ describe("fallbackPlan", () => {
     const steps = fallbackPlan("Miro");
     expect(steps).toHaveLength(3);
     expect(steps.every((s) => s.title.includes("Miro") || s.detail.includes("Miro"))).toBe(true);
+  });
+});
+
+describe("planFromGuide keeps the agent in the provider's console", () => {
+  it("leaves out the steps done in Composio for every library path", () => {
+    for (const g of LIBRARY)
+      for (const uc of g.useCases) {
+        const steps = planFromGuide(g, uc.id).steps;
+        expect(steps.length, `${g.id}/${uc.id}`).toBeGreaterThan(0);
+        for (const s of steps) {
+          expect(s.title, `${g.id}/${uc.id}`).not.toMatch(/\b(in|into) Composio\b/i);
+          expect(s.links.some((l) => new URL(l).host === "dashboard.composio.dev"), `${g.id}/${uc.id}/${s.id}`).toBe(false);
+        }
+      }
+  });
+  it("plans only GitHub's own step for GitHub's OAuth app path", () => {
+    expect(planFromGuide(getLibraryGuide("github")!, "act-as-user").steps.map((s) => s.id)).toEqual(["create-oauth-app"]);
+  });
+  it("keeps Slack's steps in Slack, including adding Composio's redirect URL there", () => {
+    expect(planFromGuide(getLibraryGuide("slack")!, "own-workspace").steps.map((s) => s.id)).toEqual(["create-app", "copy-redirect", "add-user-scopes"]);
   });
 });

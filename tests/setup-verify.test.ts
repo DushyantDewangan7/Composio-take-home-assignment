@@ -50,6 +50,16 @@ describe("classifyAuthorizeResult", () => {
     });
     expect(classifyAuthorizeResult(consent).result).toBe("pass");
   });
+  it("names the consent screen when a signed-in person sees it, even if the page also links to sign-in", () => {
+    const signedInConsent = page({
+      signals: { password: false, captcha: false, otp: false, payment: false, signIn: true },
+      elements: [{ id: "e1", tag: "button", type: "submit", role: "", label: "Authorize OAuth Launch Check (test)", nearText: "", required: false, value: "", options: [], secret: false, disabled: false }],
+    });
+    const r = classifyAuthorizeResult(signedInConsent);
+    expect(r.result).toBe("pass");
+    expect(r.reason).toMatch(/consent screen/);
+    expect(r.reason).toMatch(/closed that tab/);
+  });
   it("is unclear otherwise", () => {
     expect(classifyAuthorizeResult(page({ text: "Loading" })).result).toBe("unclear");
   });

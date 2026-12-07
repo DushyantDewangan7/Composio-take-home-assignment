@@ -12,13 +12,33 @@ export function pickUseCase(guide: Guide, ucId?: string) {
   return guide.useCases.find((u) => u.id === ucId) ?? guide.useCases.find((u) => u.id === guide.defaultUseCase) ?? guide.useCases[0];
 }
 
-/** The chosen path's steps, in order, as the agent's checklist. */
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * Steps that happen in Composio, not in the provider's console: the run ends once the provider's OAuth app is set up.
+ * "Add Composio's redirect URL to the Slack app" stays (it happens in Slack); "Paste … into Composio" goes.
+ */
+export function isComposioStep(step: Step, appName: string): boolean {
+  if (/(in|into) Composio/i.test(step.title)) return true;
+  const hosts = step.links.map((l) => hostOf(l.url));
+  if (hosts.includes("dashboard.composio.dev")) return true;
+  if (/^connect/i.test(step.title)) return true;
+  return hosts.length > 0 && hosts.every((h) => h.endsWith("composio.dev")) && !step.title.toLowerCase().includes(appName.toLowerCase());
+}
+
+/** The chosen path's provider-side steps, in order, as the agent's checklist (all steps if none are provider-side). */
 export function planFromGuide(guide: Guide, ucId?: string): { useCaseId: string; steps: PlanStep[]; scopes: string[] } {
   const uc = pickUseCase(guide, ucId);
   const byId = new Map(guide.steps.map((s) => [s.id, s]));
-  const steps = uc.stepIds
-    .map((id) => byId.get(id))
-    .filter((s): s is Step => Boolean(s))
+  const all = uc.stepIds.map((id) => byId.get(id)).filter((s): s is Step => Boolean(s));
+  const own = all.filter((s) => !isComposioStep(s, guide.app.name));
+  const steps = (own.length ? own : all)
     .map((s) => ({
       id: s.id,
       title: s.title,
