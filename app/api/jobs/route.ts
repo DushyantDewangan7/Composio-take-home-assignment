@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cors, preflight } from "@/lib/cors";
 import { z } from "zod";
 import { ALIASES, getLibraryGuide } from "@/data/guides";
 import { checkIpLimit } from "@/lib/budget";
@@ -18,7 +19,7 @@ const Body = z.object({
   force: z.boolean().default(false),
 });
 
-export async function POST(req: Request) {
+export const POST = cors(async (req: Request) => {
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Bad request" }, { status: 400 });
   const body = parsed.data;
@@ -64,4 +65,6 @@ export async function POST(req: Request) {
 
   const job = await createJob(body);
   return NextResponse.json({ kind: "job", jobId: job.id });
-}
+});
+
+export const OPTIONS = preflight;
