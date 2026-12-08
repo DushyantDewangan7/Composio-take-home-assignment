@@ -4,7 +4,8 @@ import type { GuideInput } from "../../lib/guide-schema";
  * GitHub: the easy baseline. No GitHub review on either path; the traps are the
  * 8-hour expiring tokens that new OAuth apps get by default (Composio's steps
  * don't mention them) and Composio's two different callback URLs.
- * Built from official pages read on 2026-12-06. Not tested by hand yet.
+ * Built from official pages read on 2026-12-06. OAuth app path set up by hand on 2026-12-07
+ * (evidence/setup-agent-github-2026-12-07.md); the GitHub App path is not tested.
  */
 
 const READ = "2026-12-06";
@@ -38,7 +39,7 @@ const GH_REST_USERS = "https://docs.github.com/en/rest/users/users";
 const guide = {
   id: "github",
   kind: "library",
-  status: "docs-checked",
+  status: "tested",
   app: {
     name: "GitHub",
     provider: "GitHub",
@@ -1225,7 +1226,19 @@ const guide = {
     "Whether a GitHub App connected through Composio acts as the user or as the app's bot account. Composio asks only for the client ID and secret, which points to user tokens; not tested.",
   ],
 
-  handsOn: { status: "not-run" },
+  handsOn: {
+    status: "partial",
+    summary:
+      "The OAuth app path was set up for real on the developer's own GitHub account with the OAuth Setup Agent. The GitHub App path and a full Composio connection were not tested.",
+    entries: [
+      {
+        date: "2026-12-07",
+        what: "Registered an OAuth app with Composio's v3 callback (https://backend.composio.dev/api/v3/toolkits/auth/callback); the agent filled the four fields, the person pressed Register application",
+        result: "Client ID issued; GitHub's authorize URL with that client ID and callback showed the sign-in screen, so both were accepted",
+        evidenceFile: "evidence/setup-agent-github-2026-12-07.md",
+      },
+    ],
+  },
 } satisfies GuideInput;
 
 export default guide;

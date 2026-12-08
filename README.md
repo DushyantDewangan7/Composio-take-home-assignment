@@ -63,6 +63,15 @@ The agent works the same way on the other guides. Apps with a review (Meta, Slac
 | Dropbox | Development status capped at a number of users, then production approval |
 | X (Twitter) | No Composio managed app (your own app from day one) and paid API access |
 
+**What a guide answers.** A guide doesn't give one rating per app. You pick a path (who connects, and what your agent does), and the guide answers the brief's four questions for that path:
+
+| Developer's question | Where the guide answers it |
+|---|---|
+| How easy or hard is it to get the OAuth app ready? | **Difficulty** tile (Easy → Very hard). The hardest checkpoint on the path sets it, using the rules on [/method](https://composiotakehomeassignment.vercel.app/method). |
+| How much time and effort, including the approval wait? | **Your work** (minutes of hands-on time) and **Approval wait** (the provider's published wait, or "unknown" when no source gives a number), plus **Can I launch this week?** |
+| Which requirements and nuances could affect setup? | **Blockers**, and the **Path to launch** steps with each gate marked: review, install or rate cap, terms, marketplace, security assessment, business verification. Traps get their own notes, such as GitHub's 8-hour tokens or Composio's two callback URLs. |
+| What can an agent do, and where must I take over? | Every step is marked as yours or the agent's. Signing in, paying, agreeing to terms and pressing submit are always yours. The **Setup Agent** then does the agent's part in the real console. |
+
 **A live agent** that writes a guide for any other app in eight steps. Each step is its own HTTP request, with progress saved in Redis, so a slow model call cannot take the run down:
 
 | Step | What it does | Model? |
@@ -104,7 +113,28 @@ Install: `npm run ext:build` (or download `/oauth-setup-agent.zip` from the site
 | Library guides | Built from official pages; every official quote machine-matched. |
 | Real setups | Two OAuth apps made with the setup agent on the developer's own accounts. **GitHub** (7 Dec 2026), from the library guide: the agent filled four fields, read the client ID, and the authorize-URL check passed (`evidence/setup-agent-github-2026-12-07.md`). **Asana** (8 Dec 2026), from a guide the live agent wrote on the site: the client ID, Composio redirect URI and scopes were accepted on Asana's consent screen (the demo video). No app has been taken through a provider's review. |
 | Code examples | Composio calls checked against Composio's docs and type-checked against `@composio/core` 0.33.0 and `composio` 0.35.1. Provider OAuth code generated from each guide's quoted endpoints. Not run against live accounts. |
+| Library labels | 275 Official claims (verbatim quotes), 34 Estimates (each with a reason), 31 Docs disagree (both quotes kept), 6 Could not verify. |
 | Live agent | Run end to end with real keys (for example Miro: 5 steps, 12 claims, 10 quotes matched, about 3 minutes). Library: 565 official quotes re-fetched and matched. It survived a 503 and a timeout from Gemini by moving down the model chain. |
+
+### What we learned, corrected, or could not verify
+
+**Learned from the sources**
+- **Composio documents two different callback URLs.** Each toolkit page says to register `…/api/v1/auth-apps/add`, while the white-labeling guide says `…/api/v3/toolkits/auth/callback`. Every affected guide shows both quotes and tells you to copy whatever your Composio dashboard shows.
+- **Providers contradict themselves.** Google gives sensitive-scope review as "up to 10 days" on one page and "10 business days" on another. HubSpot's quickstart says only a Super Admin can install an app, while its OAuth page also allows Marketplace Access users. Meta's rate-tier page says you reach the Full tier by clicking +Upgrade, and on the same page that your tier depends on App Review. Where pages disagree, the guide uses the larger wait.
+- **New GitHub OAuth apps get 8-hour expiring tokens by default.** Composio's GitHub steps don't mention it.
+
+**Learned from real setups**
+- **GitHub and Asana both accepted Composio's v3 callback as a registered redirect.** We checked this on each provider's authorize screen. We never completed a Composio connection, so whether Composio's flow works end to end with that URL is still untested.
+- **The Asana run caught the agent's mistakes, and the person corrected them.** It ticked the wrong scope checkboxes, because Asana labels every box just "Read" or "Write". It also proposed the guide's v1 callback over the person's v3 one. Both are on the fix list.
+- **Runs could hang on a silent page.** We fixed this in 0.2.8, which adds time limits and lets a run resume after a restart.
+
+**Corrected along the way:** an independent multi-agent review found 94 problems in the code and the guides, all fixed and re-checked. They included a server-side request forgery hole, a job-state race, cache poisoning through a typed domain, and wording that overstated what a source said.
+
+**Could not verify** (labelled as such in the guides)
+- Production review time for Dropbox. No official page gives one.
+- Whether Composio refreshes GitHub's 8-hour tokens.
+- Which permissions Composio's managed Meta app has, including whether it has Advanced Access to `ads_read`.
+- Whether Composio's managed Dropbox app has production status.
 
 ## Run it locally
 
