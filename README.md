@@ -7,7 +7,44 @@ A developer building an AI agent wants their users to connect an app. Before lau
 - **What can an agent do, and where do I take over?**
 - **What does the code look like?** The provider's own OAuth flow first, and the same connection through Composio's managed or bring-your-own app.
 
-Live site: `[fill in after deploy]` · Two-minute walkthrough: `[fill in]`
+Live site: https://composiotakehomeassignment.vercel.app · Demo video (6 min): [the setup agent creating a real Asana OAuth app](https://drive.google.com/file/d/1CTXi6NtW5OAptDVkzA2yKn6KXrT6BG5g/view?usp=sharing)
+
+## Try it (about 15 minutes)
+
+### 1. Read a guide (no setup)
+
+Open the [GitHub guide](https://composiotakehomeassignment.vercel.app/g/github), then the [Gmail guide](https://composiotakehomeassignment.vercel.app/g/gmail). Under **Who connects, and what will your agent do?**, pick a different path. The headline (launch answer, difficulty, your time, approval wait) is recomputed for each choice, and every claim shows its evidence label.
+
+### 2. Have the live agent write a guide (about 3 minutes)
+
+On the [home page](https://composiotakehomeassignment.vercel.app), type an app that isn't in the library, for example `miro.com`, into **App name or website** and press **Check it**. Each of the eight steps shows as it runs. The finished guide says how many of its quotes were found on the official pages. The agent runs on free-tier models, so if the day's quota is used up it says so, and the library still works.
+
+### 3. Install the Setup Agent (Chrome, 2 minutes)
+
+The extension isn't on the Chrome Web Store, so it's loaded in Developer mode:
+
+1. Download [oauth-setup-agent.zip](https://composiotakehomeassignment.vercel.app/oauth-setup-agent.zip) and unzip it (on Windows: right-click → **Extract All**).
+2. In Chrome, open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the unzipped `oauth-setup-agent` folder, the one with `manifest.json` directly inside it.
+4. Click the puzzle-piece icon in Chrome's toolbar and pin **OAuth Setup Agent**.
+
+To remove it later, press **Remove** on its card in `chrome://extensions`.
+
+### 4. Set up a real GitHub OAuth app with it (5 minutes)
+
+GitHub is the quickest real test: any free account can create an OAuth app, with no review. You can delete the app afterwards.
+
+1. Sign in to GitHub in the same Chrome window.
+2. Open the [GitHub guide](https://composiotakehomeassignment.vercel.app/g/github) and press **Set this up with the agent** in the "Let an agent fill this in" box. (Before the extension is installed, that button reads **Get the agent**.) GitHub's *New OAuth App* page opens with the agent's side panel next to it. (If the panel doesn't open, click the extension's icon.)
+3. The first time only: **Before you start** → **I understand**. This screen explains what the agent reads and which AI model it sends it to.
+4. **Set up an OAuth app**: the app is already filled in from the guide. Pick who will connect and what your agent needs, then press **Start**. Chrome asks to let the extension read github.com: allow it.
+5. **Your details**: enter an app name, a homepage URL and a callback URL. You can use Composio's: `https://backend.composio.dev/api/v3/toolkits/auth/callback`. Press **Start filling**.
+6. **Approve these changes**: each value shows where it came from. Approve them one by one or press **Approve all**, and watch the form fill in.
+7. **Your turn**: the agent never presses the final Create, Register, Submit or Pay button. Press **Register application** yourself; the agent carries on when the page changes. If it hands you a step you don't want to do here, such as making the Composio auth config, press **This step is done** to move past it.
+8. **Finish and check**: the agent has read the client ID. Press **Check my app**, and GitHub's authorize screen should open for your app, which shows the client ID and callback URL were accepted. **Copy .env lines** gives you the client ID; copy the client secret from GitHub yourself, because the agent never reads it. **Run log** exports what it did.
+9. To clean up, delete the test app in GitHub → Settings → Developer settings → OAuth Apps.
+
+The agent works the same way on the other guides. Apps with a review (Meta, Slack, Gmail with restricted scopes) stop at the steps only a person can do. The [demo video](https://drive.google.com/file/d/1CTXi6NtW5OAptDVkzA2yKn6KXrT6BG5g/view?usp=sharing) shows a full run on Asana, from a guide the live agent wrote.
 
 ## What is in it
 
@@ -64,7 +101,8 @@ Install: `npm run ext:build` (or download `/oauth-setup-agent.zip` from the site
 
 | | Done |
 |---|---|
-| Library guides | Built from official pages; every official quote machine-matched. Not set up by hand yet: `[fill in your hands-on results, e.g. the Meta Ads Advanced Access history]` |
+| Library guides | Built from official pages; every official quote machine-matched. |
+| Real setups | Two OAuth apps made with the setup agent on the developer's own accounts. **GitHub** (7 Dec 2026), from the library guide: the agent filled four fields, read the client ID, and the authorize-URL check passed (`evidence/setup-agent-github-2026-12-07.md`). **Asana** (8 Dec 2026), from a guide the live agent wrote on the site: the client ID, Composio redirect URI and scopes were accepted on Asana's consent screen (the demo video). No app has been taken through a provider's review. |
 | Code examples | Composio calls checked against Composio's docs and type-checked against `@composio/core` 0.33.0 and `composio` 0.35.1. Provider OAuth code generated from each guide's quoted endpoints. Not run against live accounts. |
 | Live agent | Run end to end with real keys (for example Miro: 5 steps, 12 claims, 10 quotes matched, about 3 minutes). Library: 565 official quotes re-fetched and matched. It survived a 503 and a timeout from Gemini by moving down the model chain. |
 
@@ -110,10 +148,11 @@ npm run ext:build                 # build the setup extension into extension/dis
 
 ## Limitations
 
-- Library guides have not been set up by hand yet; review times are what providers publish, not measurements.
+- Only GitHub and Asana have been set up for real, and no app has been through a provider's review, so review times are what providers publish, not measurements.
+- The Asana run showed where the setup agent still slips: checkboxes labelled only "Read" / "Write" (it ticked the wrong scopes; the person caught it), single-page apps that change page without waking it, and a guide's redirect URI winning over the person's own.
 - The live agent reads at most six pages; providers that spread OAuth rules widely get thinner guides, and the banner says how many quotes matched.
 - Gemini's free tier is shared by every visitor; when the daily budget is used, live runs stop and the library still works.
 - Whether Composio's managed app covers a path's scopes is rarely documented, so most paths say "Maybe, on Composio's managed app: test it".
 - Guides written for a specific task are kept at their own link and not offered to other visitors.
 
-Time spent: `[fill in]`
+Time spent: about 8 hours.

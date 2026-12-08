@@ -48,11 +48,11 @@ export default async function SetupAgent({ searchParams }: { searchParams: Promi
           <a href="/oauth-setup-agent.zip" download>
             Download oauth-setup-agent.zip
           </a>{" "}
-          and unzip it.
+          and unzip it (on Windows: right-click → Extract All). It isn&rsquo;t on the Chrome Web Store, so Chrome loads it in Developer mode.
         </li>
         <li>
           Open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong> (top right), click <strong>Load unpacked</strong> and pick the
-          unzipped <code>oauth-setup-agent</code> folder.
+          unzipped <code>oauth-setup-agent</code> folder, the one with <code>manifest.json</code> directly inside it.
         </li>
         <li>
           Pin the extension. Then come back to the guide and press <strong>Set this up with the agent</strong>, or open the console yourself and click
@@ -74,7 +74,29 @@ export default async function SetupAgent({ searchParams }: { searchParams: Promi
         <PlayCircle {...ic} />
         See it run
       </h2>
-      <p>A two-minute recording of the agent setting up a GitHub OAuth app: [video link to be added].</p>
+      <p>
+        <a href="https://drive.google.com/file/d/1CTXi6NtW5OAptDVkzA2yKn6KXrT6BG5g/view?usp=sharing" target="_blank" rel="noreferrer">
+          A six-minute narrated recording
+        </a>{" "}
+        of the agent setting up a real Asana OAuth app, from a guide the live agent wrote.
+      </p>
+
+      <h2>
+        <Bot {...ic} />
+        Try it on GitHub (five minutes)
+      </h2>
+      <ol>
+        <li>Sign in to GitHub in this Chrome window, open the <a href="/g/github">GitHub guide</a> and press <strong>Set this up with the agent</strong>.</li>
+        <li>
+          Press <strong>Start</strong> and allow access to github.com. Then enter an app name, a homepage URL and a callback URL, for example
+          Composio&rsquo;s <code>https://backend.composio.dev/api/v3/toolkits/auth/callback</code>, and press <strong>Start filling</strong>.
+        </li>
+        <li>Approve the changes, then press GitHub&rsquo;s <strong>Register application</strong> yourself. The agent never presses it.</li>
+        <li>
+          On <strong>Finish and check</strong>, press <strong>Check my app</strong>. GitHub&rsquo;s authorize screen should open for your new app.
+          Delete the test app afterwards under GitHub Settings → Developer settings → OAuth Apps.
+        </li>
+      </ol>
     </article>
   );
 }
